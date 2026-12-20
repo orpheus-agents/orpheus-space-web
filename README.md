@@ -54,7 +54,7 @@ npm run stack:start
 
 The disposable stack builds the pinned Space commit, migrates an isolated Postgres
 and serves the production nginx frontend. Orpheus provides real profile and
-template catalogs, using a separate disposable database with seeded accounts, profiles and templates. No workers, AgentBox
+template catalogs, using a separate disposable database with seeded accounts, profiles, templates and services. No workers, AgentBox
 or model credentials are needed. Fixtures contain public test keys only. `npm run stack:stop`
 stops the stack and discards its temporary database.
 
@@ -134,6 +134,7 @@ access handling. Opening an editor or receiving `schedule_forbidden` refreshes
 session permissions without reloading the page. If an administrator loses full
 access while creating a schedule, the draft is kept and its owner switches to
 the current user. The server enforces every restriction independently of the UI.
+The editor lists services from the core database and submits their codes.
 Service choices are a checklist of names and descriptions; one disclosure under
 it lists the ENV names of the selection. Schedule cards list the selected
 services by name in one row, and a name shows its description and ENV names on

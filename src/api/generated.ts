@@ -97,7 +97,7 @@ export type paths = {
         };
         /**
          * Get available Orpheus services
-         * @description All services are available to every caller with read access. Returns ENV names, never values.
+         * @description Lists services registered in the Orpheus database. Returns UUIDs, codes, names, descriptions and client ENV names. Submit codes in schedules.
          */
         get: operations["GetServices"];
         put?: never;
@@ -361,6 +361,8 @@ export type components = {
         /** @description Explicit selection of service codes. No defaults; empty clears the selection. Unknown codes return 422 and an unavailable catalog returns 503. Unchanged selections can be preserved without the catalog; resuming validates the full selection. */
         ServiceCodes: string[];
         Service: {
+            /** Format: uuid */
+            id: string;
             code: string;
             name: string;
             description: string;

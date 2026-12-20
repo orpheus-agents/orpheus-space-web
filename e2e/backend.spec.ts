@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { services } from '../src/test/fixtures'
 import { ProfileHarness, type Profiles } from '../src/api/generated'
 const saml = !!process.env.INTEGRATION_SAML
 test.describe.configure({ mode: 'serial' })
@@ -17,6 +18,7 @@ test('real catalogs, nginx and Space enforce catalog validation and allow offlin
     expect((await callback).status()).toBe(303)
   }
   await expect(page.getByRole('heading', { name: 'New schedule' })).toBeVisible()
+  expect(await (await page.request.get('/api/v1/services')).json()).toEqual(services())
   await expect(page.getByRole('textbox', { name: /^Owner email/ })).toHaveValue(saml ? 'operator@example.test' : '')
   await expect(page.getByRole('button', { name: 'Profile', exact: true })).toHaveText('default')
   await expect(page.getByRole('button', { name: 'Sandbox template', exact: true })).toHaveText('fixture')
