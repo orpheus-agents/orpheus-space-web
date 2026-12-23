@@ -24,7 +24,8 @@ function select(code: string, checked: boolean) {
     <input v-if="options" v-model="search" type="search" class="field mb-3 w-full sm:max-w-sm" :aria-label="t('services.search')" :placeholder="t('services.search')" @input="options.search(($event.target as HTMLInputElement).value)" @keydown.enter.prevent>
     <p v-if="unavailable" class="mb-3 text-sm text-muted">{{ t('catalog.unavailable') }}</p>
     <SkeletonBlock v-else-if="items === null || options?.pending.value" height="3rem" />
-    <p v-else-if="!entries.length" class="text-sm text-muted">{{ search.trim() ? t('services.noMatches') : t('services.emptyCatalog') }}</p>
+    <p v-else-if="search.trim() && options?.loaded.value && !options.items.value.length" class="text-sm text-muted">{{ t('services.noMatches') }}</p>
+    <p v-else-if="!entries.length" class="text-sm text-muted">{{ t('services.emptyCatalog') }}</p>
     <ul class="gap-x-8 lg:columns-2">
       <li v-for="(entry, index) in entries" :key="entry.code" class="break-inside-avoid py-1">
         <label class="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 text-sm sm:grid-cols-[auto_10rem_minmax(0,1fr)]">
@@ -38,7 +39,6 @@ function select(code: string, checked: boolean) {
         </label>
       </li>
     </ul>
-    <p v-if="options?.moreError.value" class="mt-2 text-sm text-danger-ink">{{ t('services.moreFailed') }}</p>
     <button v-if="options?.next.value" type="button" class="button mt-3" :disabled="options.loadingMore.value" @click="options.more()">{{ t('services.more') }}</button>
     <details v-if="selected.length" class="mt-3 text-sm">
       <summary class="cursor-pointer text-muted">{{ t('services.selectedEnv') }}</summary>

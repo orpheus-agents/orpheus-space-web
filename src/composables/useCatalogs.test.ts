@@ -58,3 +58,42 @@ it('preserves selected services while loading more or changing the search', asyn
   expect(state.items.value).toEqual([b])
   expect(state.options.next.value).toBeNull()
 })
+
+it('retries an unavailable first page without refreshing successful pages', async () => {
+  vi.useFakeTimers()
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 })).mockResolvedValueOnce(Response.json(services()))
+  vi.stubGlobal('fetch', fetch)
+  const state = within(() => useCatalogs(() => []))
+  await flushPromises()
+  expect(state.disconnected.value).toBe(true)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(state.disconnected.value).toBe(false)
+  expect(state.items.value).toEqual(services().items)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('keeps checked metadata on failure, then reconciles removed services on success', async () => {
+  vi.useFakeTimers()
+  const [a, b] = services().items
+  const codes = ref([a.code])
+  let offline = false
+  vi.stubGlobal('fetch', async (url: string) => {
+    const q = new URL(url, 'http://localhost').searchParams
+    if (q.has('code') && offline) return Response.json({}, { status: 503 })
+    const items = q.has('code') && q.getAll('code').length === 1 ? [a] : [b]
+    return Response.json({ ...services(), items })
+  })
+  const state = within(() => useCatalogs(() => codes.value))
+  await flushPromises()
+  expect(state.items.value).toEqual([a, b])
+  offline = true
+  codes.value = [a.code, b.code]
+  expect(state.items.value).toEqual([a, b])
+  await flushPromises()
+  expect(state.disconnected.value).toBe(true)
+  expect(state.items.value).toEqual([a, b])
+  offline = false
+  await state.selected.refresh()
+  expect(state.items.value).toEqual([b])
+})

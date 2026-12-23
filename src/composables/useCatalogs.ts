@@ -21,12 +21,17 @@ export function useSelectedServices(selection: () => string[]) {
 export function useCatalogs(selection: () => string[]) {
   const selected = useSelectedServices(selection)
   const options = useCatalogOptions((signal, search, cursor) =>
-    get('/api/v1/services', { signal, query: { search: search || undefined, cursor } }))
-  const items = computed(() => {
+    get('/api/v1/services', { signal, query: { search: search || undefined, cursor } }), true)
+  const items = computed<Service[]>((previous) => {
     const byCode = new Map(options.items.value.map(item => [item.code, item]))
+    // Keep metadata for checked rows through a key change or a failed lookup.
+    const kept = new Set(selection())
+    for (const item of previous ?? []) {
+      if (kept.has(item.code) && !byCode.has(item.code)) byCode.set(item.code, item)
+    }
     // An exact lookup takes precedence over an older page, including deletions.
     if (selected.data.value) {
-      for (const code of selection()) byCode.delete(code)
+      for (const code of kept) byCode.delete(code)
       for (const item of selected.data.value) byCode.set(item.code, item)
     }
     return [...byCode.values()].sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : 0)

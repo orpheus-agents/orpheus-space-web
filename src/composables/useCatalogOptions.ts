@@ -1,9 +1,10 @@
+import { usePolling } from './usePolling'
 import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
 
 const SEARCH_DELAY = 250
 
 /** Search a remote catalog and append pages without mixing different queries. */
-export function useCatalogOptions<T>(request: (signal: AbortSignal, query: string, cursor?: string) => Promise<{ items: T[]; next_cursor: string | null }>) {
+export function useCatalogOptions<T>(request: (signal: AbortSignal, query: string, cursor?: string) => Promise<{ items: T[]; next_cursor: string | null }>, retryFirstPage = false) {
   const items = shallowRef<T[]>([])
   const next = ref<string | null>(null)
   const loaded = ref(false)
@@ -30,9 +31,11 @@ export function useCatalogOptions<T>(request: (signal: AbortSignal, query: strin
     pending.value = true
   }
   /** Restarts from the first page of the current search. */
-  async function reload() {
+  async function reload(retry?: AbortSignal) {
+    const previousError = error.value
     reset()
-    const { signal } = controller
+    const original = controller.signal
+    const signal = retry ? AbortSignal.any([original, retry]) : original
     try {
       const page = await request(signal, query)
       if (signal.aborted) return
@@ -43,6 +46,10 @@ export function useCatalogOptions<T>(request: (signal: AbortSignal, query: strin
       if (!signal.aborted) error.value = cause
     } finally {
       if (!signal.aborted) pending.value = false
+      else if (retry?.aborted && !original.aborted) {
+        error.value = previousError
+        pending.value = false
+      }
     }
   }
   /** Appends the next page. One page loads at a time; a failure keeps the cursor for another attempt. */
@@ -69,10 +76,16 @@ export function useCatalogOptions<T>(request: (signal: AbortSignal, query: strin
     reset()
     timer = setTimeout(() => void reload(), SEARCH_DELAY)
   }
+  // Never replace an already loaded list, including its appended pages.
+  if (retryFirstPage) usePolling(async signal => {
+    if (!error.value || pending.value) return
+    await reload(signal)
+    if (error.value) throw error.value
+  }, 5000)
   onMounted(reload)
   onUnmounted(() => {
     clearTimeout(timer)
     controller.abort()
   })
-  return { items, next, loaded, pending, loadingMore, error, moreError, reload, more, search }
+  return { items, next, loaded, pending, loadingMore, error, moreError, reload: () => reload(), more, search }
 }

@@ -44,6 +44,7 @@ export function useScheduleEditor() {
   })
   const storedServices = ref<string[]>([])
   const catalogs = useCatalogs(() => [...storedServices.value, ...form.services])
+  watch(catalogs.options.moreError, error => { if (error) push(t('services.moreFailed')) })
   let originalSelection: { profile: string; template: string } | undefined
   // A new schedule starts with the configured default only after an exact check finds it active;
   // there is no fallback to the first available template. One lookup serves the default and the choice.

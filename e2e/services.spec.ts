@@ -6,6 +6,7 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
     const pageErrors: string[] = []
     page.on('pageerror', (error) => pageErrors.push(error.message))
     let task = schedule()
+    let failAppend = true
     let written: Record<string, unknown> | undefined
     await page.addInitScript(({ locale, theme }) => {
       localStorage.setItem('orpheus_locale', locale)
@@ -21,6 +22,11 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
         const params = new URL(request.url()).searchParams
         const codes = params.getAll('code')
         const { items } = services()
+        if (params.get('search') === 'absent') return route.fulfill({ json: { ...services(), items: [] } })
+        if (params.has('cursor') && failAppend) {
+          failAppend = false
+          return route.fulfill({ status: 503, json: {} })
+        }
         if (codes.length) return route.fulfill({ json: { ...services(), items: items.filter(item => codes.includes(item.code)) } })
         return route.fulfill({ json: params.get('cursor') === 'next'
           ? { items: items.slice(1), next_cursor: null, prev_cursor: 'prev' }
@@ -49,6 +55,8 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
     await expect(choices.getByRole('checkbox', { name: 'GitLab Registry', exact: true })).toBeChecked()
     await expect(choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).toHaveCount(0)
     await choices.getByRole('button', { name: locale === 'en' ? 'Show more' : 'Показать ещё' }).click()
+    await expect(page.getByText(locale === 'en' ? 'Could not load more services. Try again.' : 'Не удалось загрузить сервисы. Попробуйте ещё раз.')).toBeVisible()
+    await choices.getByRole('button', { name: locale === 'en' ? 'Show more' : 'Показать ещё' }).click()
     await expect(choices.getByRole('checkbox', { name: 'GitLab Registry', exact: true })).toBeChecked()
     await choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true }).focus()
     await page.keyboard.press('Space')
@@ -59,6 +67,10 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
     await expect(choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).not.toBeChecked()
     await choices.getByText('Manage scheduled tasks').click()
     await expect(choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).toBeChecked()
+    await choices.getByRole('searchbox').fill('absent')
+    await expect(choices.getByText(locale === 'en' ? 'No matching services' : 'Сервисы не найдены')).toBeVisible()
+    await expect(choices.getByRole('checkbox', { name: 'GitLab Registry', exact: true })).toBeChecked()
+    await choices.getByRole('searchbox').clear()
     await page.screenshot({ path: `test-results/services-editor-${locale}-${theme}.png`, fullPage: true })
     await page.getByRole('button', { name: locale === 'en' ? 'Save' : 'Сохранить', exact: true }).click()
     await expect(page).toHaveURL(`/schedules/${taskID}`)
