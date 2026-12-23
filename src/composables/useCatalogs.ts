@@ -16,32 +16,35 @@ export function useSelectedServices(selection: () => string[]) {
     const keep = new Set(keys)
     details.value = new Map([...details.value].filter(([code]) => keep.has(code)))
   }, { flush: 'sync' })
-  function remember(version: number, rows: Service[], checked: string[] = []) {
+  function remember(updates: Map<string, Detail>) {
     const next = new Map(details.value)
-    const found = new Map(rows.map(item => [item.code, item]))
     for (const code of codes.value) {
-      if ((next.get(code)?.revision ?? 0) > version) continue
-      if (found.has(code) || checked.includes(code)) next.set(code, { revision: version, service: found.get(code) })
+      const update = updates.get(code)
+      if (update && update.revision > (next.get(code)?.revision ?? 0)) next.set(code, update)
     }
     details.value = next
   }
 
   const resource = useResource(async signal => {
-    const version = ++revision
+    const updates = new Map<string, Detail>()
     const items: Service[] = []
     const selected = codes.value
     for (let i = 0; i < selected.length; i += 50) {
-      const page = await get('/api/v1/services', { signal, query: { code: selected.slice(i, i + 50), limit: 50 } })
+      const version = ++revision
+      const code = selected.slice(i, i + 50)
+      const page = await get('/api/v1/services', { signal, query: { code, limit: 50 } })
+      for (const key of code) updates.set(key, { revision: version })
+      for (const service of page.items) updates.set(service.code, { revision: version, service })
       items.push(...page.items)
     }
-    if (!signal.aborted) remember(version, items, selected)
+    if (!signal.aborted) remember(updates)
     return items
   }, () => JSON.stringify(codes.value), { interval: 30_000 })
 
   async function loadPage(signal: AbortSignal, search: string, cursor?: string) {
     const version = ++revision
     const page = await get('/api/v1/services', { signal, query: { search: search || undefined, cursor } })
-    if (!signal.aborted) remember(version, page.items)
+    if (!signal.aborted) remember(new Map(page.items.map(service => [service.code, { revision: version, service }])))
     return page
   }
   const resolved = computed(() => [...details.value.values()].flatMap(entry => entry.service ?? []))

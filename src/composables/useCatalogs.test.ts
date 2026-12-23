@@ -134,3 +134,24 @@ it('restores a missing selection on a newer search and removes it on a newer exa
   await state.selected.refresh()
   expect(state.items.value).toEqual([])
 })
+
+it('uses the request order of each exact batch when a search finishes between batches', async () => {
+  vi.useFakeTimers()
+  const [a] = services().items
+  const codes = [...Array.from({ length: 50 }, (_, i) => 'code-' + i), a.code]
+  let release!: () => void
+  const first = new Promise<void>(resolve => { release = resolve })
+  vi.stubGlobal('fetch', async (url: string) => {
+    const params = new URL(url, 'http://localhost').searchParams
+    if (params.getAll('code').length === 50) await first
+    return Response.json({ ...services(), items: params.has('search') ? [a] : [] })
+  })
+  const state = within(() => useCatalogs(() => codes))
+  await flushPromises()
+  state.options.search('Registry')
+  await vi.advanceTimersByTimeAsync(250)
+  expect(state.items.value).toEqual([a])
+  release()
+  await flushPromises()
+  expect(state.items.value).toEqual([])
+})
