@@ -7,6 +7,7 @@ import { useCatalogs, useSelectedServices } from './useCatalogs'
 let wrapper: ReturnType<typeof mount>
 afterEach(() => {
   wrapper.unmount()
+  vi.restoreAllMocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -61,6 +62,7 @@ it('preserves selected services while loading more or changing the search', asyn
 
 it('retries an unavailable first page without refreshing successful pages', async () => {
   vi.useFakeTimers()
+  vi.spyOn(AbortSignal, 'any').mockImplementation(() => { throw new Error('Unsupported') })
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 })).mockResolvedValueOnce(Response.json(services()))
   vi.stubGlobal('fetch', fetch)
   const state = within(() => useCatalogs(() => []))

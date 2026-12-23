@@ -7,6 +7,8 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
     page.on('pageerror', (error) => pageErrors.push(error.message))
     let task = schedule()
     let failAppend = true
+    let finishLookup!: () => void
+    const held = new Promise<void>(resolve => { finishLookup = resolve })
     let written: Record<string, unknown> | undefined
     await page.addInitScript(({ locale, theme }) => {
       localStorage.setItem('orpheus_locale', locale)
@@ -27,6 +29,8 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
           failAppend = false
           return route.fulfill({ status: 503, json: {} })
         }
+        if (params.get('search') === 'Space') return route.fulfill({ json: { ...services(), items: items.slice(1) } })
+        if (codes.length === 2) await held
         if (codes.length) return route.fulfill({ json: { ...services(), items: items.filter(item => codes.includes(item.code)) } })
         return route.fulfill({ json: params.get('cursor') === 'next'
           ? { items: items.slice(1), next_cursor: null, prev_cursor: 'prev' }
@@ -58,8 +62,16 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
     await expect(page.getByText(locale === 'en' ? 'Could not load more services. Try again.' : 'Не удалось загрузить сервисы. Попробуйте ещё раз.')).toBeVisible()
     await choices.getByRole('button', { name: locale === 'en' ? 'Show more' : 'Показать ещё' }).click()
     await expect(choices.getByRole('checkbox', { name: 'GitLab Registry', exact: true })).toBeChecked()
+    await expect(choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).toBeVisible()
+    await choices.getByRole('searchbox').fill('Space')
+    await expect(choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).toBeVisible()
+    const lookup = page.waitForRequest(r => new URL(r.url()).searchParams.getAll('code').length === 2)
     await choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true }).focus()
     await page.keyboard.press('Space')
+    await lookup
+    await expect(choices.getByRole('checkbox', { name: 'GitLab Registry', exact: true })).toBeChecked()
+    await expect(choices.getByText('GITLAB_REGISTRY_TOKEN', { exact: true })).toBeVisible()
+    finishLookup()
     await expect(choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).toBeChecked()
     await expect(choices.getByText('ORPHEUS_SPACE_API_KEY', { exact: true })).toBeVisible()
     // A click on the description toggles its row too.

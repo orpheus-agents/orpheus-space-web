@@ -34,8 +34,10 @@ export function useCatalogOptions<T>(request: (signal: AbortSignal, query: strin
   async function reload(retry?: AbortSignal) {
     const previousError = error.value
     reset()
-    const original = controller.signal
-    const signal = retry ? AbortSignal.any([original, retry]) : original
+    const requestController = controller
+    const { signal } = requestController
+    const cancelRetry = () => requestController.abort()
+    retry?.addEventListener('abort', cancelRetry, { once: true })
     try {
       const page = await request(signal, query)
       if (signal.aborted) return
@@ -45,8 +47,9 @@ export function useCatalogOptions<T>(request: (signal: AbortSignal, query: strin
     } catch (cause) {
       if (!signal.aborted) error.value = cause
     } finally {
+      retry?.removeEventListener('abort', cancelRetry)
       if (!signal.aborted) pending.value = false
-      else if (retry?.aborted && !original.aborted) {
+      else if (retry?.aborted && requestController === controller) {
         error.value = previousError
         pending.value = false
       }
