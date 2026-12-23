@@ -85,7 +85,7 @@ export function templatePage(url: string, items = templates().items): Templates 
 }
 
 export function services(): Services {
-  return { items: [
+  return { next_cursor: null, prev_cursor: null, items: [
     { id: '99999999-9999-4999-8999-999999999999', code: 'gitlab-registry', name: 'GitLab Registry', description: 'Pull container images', env_names: ['GITLAB_REGISTRY_HOST', 'GITLAB_REGISTRY_TOKEN'] },
     { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', code: 'orpheus-space', name: 'Orpheus Space', description: 'Manage scheduled tasks', env_names: ['ORPHEUS_SPACE_API_KEY', 'ORPHEUS_SPACE_HOST'] },
   ] }

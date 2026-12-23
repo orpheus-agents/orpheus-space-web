@@ -42,8 +42,14 @@ export function useScheduleEditor() {
     session_mode: SessionMode.new,
     services: [] as string[],
   })
-  const catalogs = useCatalogs()
   const storedServices = ref<string[]>([])
+  const catalogs = useCatalogs(() => [...storedServices.value, ...form.services])
+  watch(catalogs.options.loadingMore, (loading, _, onCleanup) => {
+    if (!loading) return
+    const timer = setTimeout(() => push(t('common.working')), 1500)
+    onCleanup(() => clearTimeout(timer))
+  })
+  watch(catalogs.options.moreError, error => { if (error) push(t('services.moreFailed')) })
   let originalSelection: { profile: string; template: string } | undefined
   // A new schedule starts with the configured default only after an exact check finds it active;
   // there is no fallback to the first available template. One lookup serves the default and the choice.

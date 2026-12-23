@@ -27,7 +27,7 @@ test('real catalogs, nginx and Space enforce catalog validation and allow offlin
     const url = new URL(r.url())
     return url.pathname === '/api/v1/profiles' && url.searchParams.get('name_contains') === 'research'
   })
-  await page.getByRole('searchbox', { name: 'Search' }).fill('research')
+  await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('research')
   const profiles: Profiles = await (await researchPage).json()
   expect(profiles.items.find((profile) => profile.name === 'research')?.harness).toBe(ProfileHarness.opencode)
   await expect(page.getByRole('option', { name: /research/ })).toBeVisible()
@@ -37,8 +37,14 @@ test('real catalogs, nginx and Space enforce catalog validation and allow offlin
   await expect(page.getByRole('button', { name: 'Profile', exact: true })).toHaveText('research')
   await page.getByRole('button', { name: 'Sandbox template', exact: true }).click()
   await page.getByRole('option', { name: /reports:v2/ }).click()
+  const serviceSearch = page.getByRole('group', { name: 'Services', exact: true }).getByRole('searchbox')
+  await serviceSearch.fill('container')
+  await expect(page.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).toHaveCount(0)
   await expect(page.getByRole('checkbox', { name: 'GitLab Registry', exact: true })).not.toBeChecked()
   await page.getByRole('checkbox', { name: 'GitLab Registry', exact: true }).check()
+  await serviceSearch.fill('Orpheus')
+  await expect(page.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'GitLab Registry', exact: true })).toBeChecked()
   await page.getByLabel('Name', { exact: true }).fill('Browser integration')
   const prompt = '---\nsource: integration\n---\n## Instructions\n\nTest with **core offline**'
   await page.getByLabel('Prompt', { exact: true }).fill(prompt)
