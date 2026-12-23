@@ -216,3 +216,36 @@ it('keeps a newer deletion through an uncheck while an old search is pending', a
   await flushPromises()
   expect(state.items.value).toEqual([])
 })
+
+it('retains the accumulated service pages and next cursor through a failed refresh', async () => {
+  const [a, b] = services().items
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ ...services(), items: [a], next_cursor: 'more' }))
+    .mockResolvedValueOnce(Response.json({ ...services(), items: [b], next_cursor: 'last' }))
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+  vi.stubGlobal('fetch', fetch)
+  const state = within(() => useCatalogs(() => []))
+  await flushPromises()
+  expect(await state.options.more()).toBe(true)
+  await state.refresh()
+  expect(state.disconnected.value).toBe(true)
+  expect(state.items.value).toEqual([a, b])
+  expect(state.options.next.value).toBe('last')
+})
+
+it('does not report an applied page when refresh cancels the append', async () => {
+  const [a] = services().items
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (new URL(url, 'http://localhost').searchParams.has('cursor')) await held
+    return Response.json({ ...services(), items: [a], next_cursor: 'more' })
+  })
+  const state = within(() => useCatalogs(() => []))
+  await flushPromises()
+  const pending = state.options.more()
+  await state.refresh()
+  release()
+  expect(await pending).toBeFalsy()
+  expect(state.items.value).toEqual([a])
+})

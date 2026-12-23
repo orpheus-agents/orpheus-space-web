@@ -10,12 +10,13 @@ const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const { t } = useI18n()
 const id = useId()
 const search = ref('')
+const available = computed(() => new Map(props.items?.map(item => [item.code, item])))
+const matches = computed(() => props.options?.items.value.map(item => item.code).filter(code => available.value.has(code)) ?? [])
 const entries = computed(() => {
-  const available = new Map(props.items?.map(item => [item.code, item]))
   // Outside search, keep saved codes available for undo even when offline.
-  const visible = search.value.trim() ? props.options?.items.value.map(item => item.code) ?? [] : [...available.keys(), ...props.storedCodes]
-  const codes = new Set([...visible.filter(code => available.has(code) || !search.value.trim()), ...props.modelValue])
-  return [...codes].map(code => ({ code, service: available.get(code) }))
+  const visible = search.value.trim() ? matches.value : [...available.value.keys(), ...props.storedCodes]
+  const codes = new Set([...visible, ...props.modelValue])
+  return [...codes].map(code => ({ code, service: available.value.get(code) }))
 })
 const selected = computed(() => entries.value.flatMap((entry) => entry.service && props.modelValue.includes(entry.code) ? [entry.service] : []))
 const list = ref<HTMLUListElement>()
@@ -24,9 +25,9 @@ async function showMore(event: MouseEvent) {
   const options = props.options
   if (!options || options.loadingMore.value) return
   const before = new Set(entries.value.map(entry => entry.code))
-  await options.more()
+  if (!await options.more()) return
   await nextTick()
-  if (event.detail || options.moreError.value || !list.value) return
+  if (event.detail || !list.value) return
   if (document.activeElement !== button && (button.isConnected || document.activeElement !== document.body)) return
   const choices = Array.from(list.value.querySelectorAll('input'))
   const first = choices.find(input => !before.has(input.value))
@@ -43,8 +44,8 @@ function select(code: string, checked: boolean) {
     <p :id="`${id}-hint`" class="mb-3 text-sm text-muted">{{ t('services.hint') }}</p>
     <input v-if="options" v-model="search" type="search" class="field mb-3 w-full sm:max-w-sm" :aria-label="t('services.search')" :placeholder="t('services.search')" @input="options.search(($event.target as HTMLInputElement).value)" @keydown.enter.prevent>
     <p v-if="unavailable" class="mb-3 text-sm text-muted">{{ t('catalog.unavailable') }}</p>
-    <SkeletonBlock v-else-if="items === null || options?.pending.value" height="3rem" />
-    <p v-else-if="search.trim() && options?.loaded.value && !options.items.value.length" class="text-sm text-muted">{{ t('services.noMatches') }}</p>
+    <SkeletonBlock v-else-if="items === null || (options?.pending.value && !options.loaded.value)" height="3rem" />
+    <p v-else-if="search.trim() && options?.loaded.value && !matches.length" class="text-sm text-muted">{{ t('services.noMatches') }}</p>
     <p v-else-if="!entries.length" class="text-sm text-muted">{{ t('services.emptyCatalog') }}</p>
     <ul ref="list" class="gap-x-8 lg:columns-2">
       <li v-for="(entry, index) in entries" :key="entry.code" class="break-inside-avoid py-1">
@@ -59,7 +60,7 @@ function select(code: string, checked: boolean) {
         </label>
       </li>
     </ul>
-    <button v-if="options?.next.value" type="button" class="button mt-3" :aria-disabled="options.loadingMore.value" @click="showMore">{{ t('services.more') }}</button>
+    <button v-if="options?.next.value" type="button" class="button mt-3" :aria-disabled="options.loadingMore.value || options.pending.value" @click="showMore">{{ t('services.more') }}</button>
     <details v-if="selected.length" class="mt-3 text-sm">
       <summary class="cursor-pointer text-muted">{{ t('services.selectedEnv') }}</summary>
       <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">

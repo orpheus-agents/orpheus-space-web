@@ -17,14 +17,16 @@ export function useCatalogOptions<T>(request: (signal: AbortSignal, query: strin
   let timer: ReturnType<typeof setTimeout> | undefined
 
 
-  /** Drops the accumulated pages and cancels every request made for them. */
-  function reset() {
+  /** A query change discards rows. A refresh can keep them until success. */
+  function reset(keepPage = false) {
     clearTimeout(timer)
     controller.abort()
     controller = new AbortController()
-    items.value = []
-    next.value = null
-    loaded.value = false
+    if (!keepPage) {
+      items.value = []
+      next.value = null
+      loaded.value = false
+    }
     loadingMore.value = false
     error.value = null
     moreError.value = null
@@ -33,7 +35,7 @@ export function useCatalogOptions<T>(request: (signal: AbortSignal, query: strin
   /** Restarts from the first page of the current search. */
   async function reload(retry?: AbortSignal) {
     const previousError = error.value
-    reset()
+    reset(retryFirstPage && loaded.value)
     const requestController = controller
     const { signal } = requestController
     const cancelRetry = () => requestController.abort()
@@ -66,6 +68,8 @@ export function useCatalogOptions<T>(request: (signal: AbortSignal, query: strin
       if (signal.aborted) return
       items.value = [...items.value, ...page.items]
       next.value = page.next_cursor
+      error.value = null
+      return true
     } catch (cause) {
       if (!signal.aborted) moreError.value = cause
     } finally {
@@ -79,9 +83,9 @@ export function useCatalogOptions<T>(request: (signal: AbortSignal, query: strin
     reset()
     timer = setTimeout(() => void reload(), SEARCH_DELAY)
   }
-  // Never replace an already loaded list, including its appended pages.
+  // Only retry a failed page, never refresh a healthy list on a timer.
   if (retryFirstPage) usePolling(async signal => {
-    if (!error.value || pending.value) return
+    if (!error.value || pending.value || loadingMore.value) return
     await reload(signal)
     if (error.value) throw error.value
   }, 5000)
