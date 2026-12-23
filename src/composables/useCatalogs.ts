@@ -1,4 +1,4 @@
-import { computed } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { get } from '../api/client'
 import type { Service } from '../api/generated'
 import { useResource } from './useResource'
@@ -7,32 +7,60 @@ import { useCatalogOptions } from './useCatalogOptions'
 /** One exact lookup per group, independent of the page and current search. */
 export function useSelectedServices(selection: () => string[]) {
   const codes = computed(() => [...new Set(selection())].sort())
-  return useResource(async signal => {
+  // Keep only selected records. Missing entries also carry a revision so an
+  // older catalog page cannot resurrect a service after an exact check.
+  type Detail = { revision: number; service?: Service }
+  let revision = 0
+  const details = shallowRef(new Map<string, Detail>())
+  watch(codes, keys => {
+    const keep = new Set(keys)
+    details.value = new Map([...details.value].filter(([code]) => keep.has(code)))
+  }, { flush: 'sync' })
+  function remember(version: number, rows: Service[], checked: string[] = []) {
+    const next = new Map(details.value)
+    const found = new Map(rows.map(item => [item.code, item]))
+    for (const code of codes.value) {
+      if ((next.get(code)?.revision ?? 0) > version) continue
+      if (found.has(code) || checked.includes(code)) next.set(code, { revision: version, service: found.get(code) })
+    }
+    details.value = next
+  }
+
+  const resource = useResource(async signal => {
+    const version = ++revision
     const items: Service[] = []
     const selected = codes.value
     for (let i = 0; i < selected.length; i += 50) {
       const page = await get('/api/v1/services', { signal, query: { code: selected.slice(i, i + 50), limit: 50 } })
       items.push(...page.items)
     }
+    if (!signal.aborted) remember(version, items, selected)
     return items
   }, () => JSON.stringify(codes.value), { interval: 30_000 })
+
+  async function loadPage(signal: AbortSignal, search: string, cursor?: string) {
+    const version = ++revision
+    const page = await get('/api/v1/services', { signal, query: { search: search || undefined, cursor } })
+    if (!signal.aborted) remember(version, page.items)
+    return page
+  }
+  const resolved = computed(() => [...details.value.values()].flatMap(entry => entry.service ?? []))
+  return { ...resource, resolved, loadPage, details }
 }
 
 export function useCatalogs(selection: () => string[]) {
   const selected = useSelectedServices(selection)
-  const options = useCatalogOptions((signal, search, cursor) =>
-    get('/api/v1/services', { signal, query: { search: search || undefined, cursor } }), true)
+  const options = useCatalogOptions(selected.loadPage, true)
   const items = computed<Service[]>((previous) => {
     const byCode = new Map(options.items.value.map(item => [item.code, item]))
-    // Keep metadata for checked rows through a key change or a failed lookup.
+    // A just-checked row may leave the search before its first exact lookup.
     const kept = new Set(selection())
     for (const item of previous ?? []) {
       if (kept.has(item.code) && !byCode.has(item.code)) byCode.set(item.code, item)
     }
-    // An exact lookup takes precedence over an older page, including deletions.
-    if (selected.data.value) {
-      for (const code of kept) byCode.delete(code)
-      for (const item of selected.data.value) byCode.set(item.code, item)
+    for (const [code, detail] of selected.details.value) {
+      if (detail.service) byCode.set(code, detail.service)
+      else byCode.delete(code)
     }
     return [...byCode.values()].sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : 0)
   })

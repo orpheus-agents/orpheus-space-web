@@ -99,3 +99,38 @@ it('keeps checked metadata on failure, then reconciles removed services on succe
   await state.selected.refresh()
   expect(state.items.value).toEqual([b])
 })
+
+it('retains the intersection on the card until a changed selection resolves', async () => {
+  const [a, b] = services().items
+  const codes = ref([a.code])
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ ...services(), items: [a] }))
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ ...services(), items: [b] }))
+  vi.stubGlobal('fetch', fetch)
+  const state = within(() => useSelectedServices(() => codes.value))
+  await flushPromises()
+  codes.value = [a.code, b.code]
+  expect(state.resolved.value).toEqual([a])
+  await flushPromises()
+  expect(state.disconnected.value).toBe(true)
+  expect(state.resolved.value).toEqual([a])
+  await state.refresh()
+  expect(state.resolved.value).toEqual([b])
+})
+
+it('restores a missing selection on a newer search and removes it on a newer exact check', async () => {
+  vi.useFakeTimers()
+  const [a] = services().items
+  vi.stubGlobal('fetch', async (url: string) => {
+    const params = new URL(url, 'http://localhost').searchParams
+    return Response.json({ ...services(), items: params.has('search') ? [a] : [] })
+  })
+  const state = within(() => useCatalogs(() => [a.code]))
+  await flushPromises()
+  expect(state.items.value).toEqual([])
+  state.options.search('Registry')
+  await vi.advanceTimersByTimeAsync(250)
+  expect(state.items.value).toEqual([a])
+  await state.selected.refresh()
+  expect(state.items.value).toEqual([])
+})
