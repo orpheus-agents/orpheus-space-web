@@ -7,20 +7,20 @@ import { useCatalogOptions } from './useCatalogOptions'
 /** One exact lookup per group, independent of the page and current search. */
 export function useSelectedServices(selection: () => string[]) {
   const codes = computed(() => [...new Set(selection())].sort())
-  // Keep only selected records. Missing entries also carry a revision so an
-  // older catalog page cannot resurrect a service after an exact check.
+  // Keep exact checks while the code is selected or visible on a loaded page.
+  // An old page must not resurrect a deleted service when it is unchecked.
+  const visible = shallowRef<string[]>([])
   type Detail = { revision: number; service?: Service }
   let revision = 0
   const details = shallowRef(new Map<string, Detail>())
-  watch(codes, keys => {
-    const keep = new Set(keys)
+  watch([codes, visible], ([keys, page]) => {
+    const keep = new Set([...keys, ...page])
     details.value = new Map([...details.value].filter(([code]) => keep.has(code)))
   }, { flush: 'sync' })
   function remember(updates: Map<string, Detail>) {
     const next = new Map(details.value)
-    for (const code of codes.value) {
-      const update = updates.get(code)
-      if (update && update.revision > (next.get(code)?.revision ?? 0)) next.set(code, update)
+    for (const [code, update] of updates) {
+      if (update.revision > (next.get(code)?.revision ?? 0)) next.set(code, update)
     }
     details.value = next
   }
@@ -48,25 +48,14 @@ export function useSelectedServices(selection: () => string[]) {
     return page
   }
   const resolved = computed(() => [...details.value.values()].flatMap(entry => entry.service ?? []))
-  return { ...resource, resolved, loadPage, details }
+  return { ...resource, resolved, loadPage, visible }
 }
 
 export function useCatalogs(selection: () => string[]) {
   const selected = useSelectedServices(selection)
   const options = useCatalogOptions(selected.loadPage, true)
-  const items = computed<Service[]>((previous) => {
-    const byCode = new Map(options.items.value.map(item => [item.code, item]))
-    // A just-checked row may leave the search before its first exact lookup.
-    const kept = new Set(selection())
-    for (const item of previous ?? []) {
-      if (kept.has(item.code) && !byCode.has(item.code)) byCode.set(item.code, item)
-    }
-    for (const [code, detail] of selected.details.value) {
-      if (detail.service) byCode.set(code, detail.service)
-      else byCode.delete(code)
-    }
-    return [...byCode.values()].sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : 0)
-  })
+  watch(options.items, rows => { selected.visible.value = rows.map(row => row.code) }, { flush: 'sync' })
+  const items = computed(() => [...selected.resolved.value].sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : 0))
   return {
     items, options, selected,
     disconnected: computed(() => selected.disconnected.value || !!options.error.value),

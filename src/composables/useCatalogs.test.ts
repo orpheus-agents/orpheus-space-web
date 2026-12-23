@@ -155,3 +155,25 @@ it('uses the request order of each exact batch when a search finishes between ba
   await flushPromises()
   expect(state.items.value).toEqual([])
 })
+
+it('does not reoffer a deleted row after unchecking it on the old page', async () => {
+  vi.useFakeTimers()
+  const [a] = services().items
+  const codes = ref<string[]>([])
+  vi.stubGlobal('fetch', async (url: string) => {
+    const params = new URL(url, 'http://localhost').searchParams
+    return Response.json({ ...services(), items: params.has('code') ? [] : [a] })
+  })
+  const state = within(() => useCatalogs(() => codes.value))
+  await flushPromises()
+  expect(state.items.value).toEqual([a])
+  codes.value = [a.code]
+  await flushPromises()
+  expect(state.items.value).toEqual([])
+  codes.value = []
+  await flushPromises()
+  expect(state.items.value).toEqual([])
+  state.options.search('restored')
+  await vi.advanceTimersByTimeAsync(250)
+  expect(state.items.value).toEqual([a])
+})
