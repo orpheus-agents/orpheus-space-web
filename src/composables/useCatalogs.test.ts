@@ -191,3 +191,28 @@ it('retains a confirmed missing code when a new selection lookup fails', async (
   expect(state.disconnected.value).toBe(true)
   expect([...state.missing.value]).toEqual(['retired'])
 })
+
+it('keeps a newer deletion through an uncheck while an old search is pending', async () => {
+  vi.useFakeTimers()
+  const [a] = services().items
+  const codes = ref([a.code])
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  let removed = false
+  vi.stubGlobal('fetch', async (url: string) => {
+    const params = new URL(url, 'http://localhost').searchParams
+    const items = removed ? [] : [a]
+    if (params.get('search') === 'held') await held
+    return Response.json({ ...services(), items })
+  })
+  const state = within(() => useCatalogs(() => codes.value))
+  await flushPromises()
+  state.options.search('held')
+  await vi.advanceTimersByTimeAsync(250)
+  removed = true
+  await state.selected.refresh()
+  codes.value = []
+  release()
+  await flushPromises()
+  expect(state.items.value).toEqual([])
+})

@@ -12,10 +12,13 @@ export function useSelectedServices(selection: () => string[]) {
   const visible = shallowRef<string[]>([])
   type Detail = { revision: number; service?: Service }
   let revision = 0
+  let loadingPage = 0
   const details = shallowRef(new Map<string, Detail>())
-  watch([codes, visible], ([keys, page]) => {
-    const keep = new Set([...keys, ...page])
-    details.value = new Map([...details.value].filter(([code]) => keep.has(code)))
+  const keep = computed(() => new Set([...codes.value, ...visible.value]))
+  watch(keep, current => {
+    // A request started before the latest exact check may still return this row.
+    details.value = new Map([...details.value].filter(([code, detail]) =>
+      current.has(code) || (loadingPage && detail.revision > loadingPage)))
   }, { flush: 'sync' })
   function remember(updates: Map<string, Detail>) {
     const next = new Map(details.value)
@@ -43,11 +46,17 @@ export function useSelectedServices(selection: () => string[]) {
 
   async function loadPage(signal: AbortSignal, search: string, cursor?: string) {
     const version = ++revision
-    const page = await get('/api/v1/services', { signal, query: { search: search || undefined, cursor } })
-    if (!signal.aborted) remember(new Map(page.items.map(service => [service.code, { revision: version, service }])))
-    return page
+    loadingPage = version
+    try {
+      const page = await get('/api/v1/services', { signal, query: { search: search || undefined, cursor } })
+      if (!signal.aborted) remember(new Map(page.items.map(service => [service.code, { revision: version, service }])))
+      return page
+    } finally {
+      if (loadingPage === version) loadingPage = 0
+    }
   }
-  const resolved = computed(() => [...details.value.values()].flatMap(entry => entry.service ?? []))
+  const resolved = computed(() => [...details.value].flatMap(([code, entry]) =>
+    keep.value.has(code) && entry.service ? [entry.service] : []))
   const missing = computed(() => new Set([...details.value].filter(([, entry]) => !entry.service).map(([code]) => code)))
   return { ...resource, resolved, missing, loadPage, visible }
 }

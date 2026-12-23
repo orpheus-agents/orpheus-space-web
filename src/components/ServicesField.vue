@@ -10,7 +10,13 @@ const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const { t } = useI18n()
 const id = useId()
 const search = ref('')
-const entries = computed(() => [...new Set([...(props.items?.map((item) => item.code) ?? []), ...props.storedCodes, ...props.modelValue])].map((code) => ({ code, service: props.items?.find((item) => item.code === code) })))
+const entries = computed(() => {
+  const available = new Map(props.items?.map(item => [item.code, item]))
+  // Outside search, keep saved codes available for undo even when offline.
+  const visible = search.value.trim() ? props.options?.items.value.map(item => item.code) ?? [] : [...available.keys(), ...props.storedCodes]
+  const codes = new Set([...visible.filter(code => available.has(code) || !search.value.trim()), ...props.modelValue])
+  return [...codes].map(code => ({ code, service: available.get(code) }))
+})
 const selected = computed(() => entries.value.flatMap((entry) => entry.service && props.modelValue.includes(entry.code) ? [entry.service] : []))
 const list = ref<HTMLUListElement>()
 async function showMore(event: MouseEvent) {
