@@ -257,6 +257,10 @@
     }
   },
   "services": {
+    "search": "Search services",
+    "more": "Show more",
+    "moreFailed": "Could not load more services. Try again.",
+    "noMatches": "No matching services",
     "title": "Services",
     "hint": "Select the services this schedule needs. Nothing is selected automatically.",
     "env": "ENV variables",

@@ -42,8 +42,8 @@ export function useScheduleEditor() {
     session_mode: SessionMode.new,
     services: [] as string[],
   })
-  const catalogs = useCatalogs()
   const storedServices = ref<string[]>([])
+  const catalogs = useCatalogs(() => [...storedServices.value, ...form.services])
   let originalSelection: { profile: string; template: string } | undefined
   // A new schedule starts with the configured default only after an exact check finds it active;
   // there is no fallback to the first available template. One lookup serves the default and the choice.

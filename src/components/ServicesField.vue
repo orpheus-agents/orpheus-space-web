@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { useCatalogs } from '../composables/useCatalogs'
 import type { Service } from '../api/generated'
 import FieldError from './FieldError.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
-const props = defineProps<{ modelValue: string[]; storedCodes: string[]; items: Service[] | null; unavailable: boolean; error?: string }>()
+const props = defineProps<{ modelValue: string[]; storedCodes: string[]; items: Service[] | null; unavailable: boolean; options?: ReturnType<typeof useCatalogs>['options']; checking?: boolean; error?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const { t } = useI18n()
 const id = useId()
+const search = ref('')
 const entries = computed(() => [...new Set([...(props.items?.map((item) => item.code) ?? []), ...props.storedCodes, ...props.modelValue])].map((code) => ({ code, service: props.items?.find((item) => item.code === code) })))
 const selected = computed(() => entries.value.flatMap((entry) => entry.service && props.modelValue.includes(entry.code) ? [entry.service] : []))
-const loaded = computed(() => props.items !== null && !props.unavailable)
+const loaded = computed(() => props.items !== null && !props.checking && !props.unavailable)
 function select(code: string, checked: boolean) {
   emit('update:modelValue', checked ? [...props.modelValue, code].sort() : props.modelValue.filter((item) => item !== code))
 }
@@ -19,9 +21,10 @@ function select(code: string, checked: boolean) {
   <fieldset :aria-describedby="`${id}-hint ${id}-error`" :aria-invalid="!!error">
     <legend class="caps mb-3 text-muted">{{ t('services.title') }}</legend>
     <p :id="`${id}-hint`" class="mb-3 text-sm text-muted">{{ t('services.hint') }}</p>
+    <input v-if="options" v-model="search" type="search" class="field mb-3 w-full sm:max-w-sm" :aria-label="t('services.search')" :placeholder="t('services.search')" @input="options.search(($event.target as HTMLInputElement).value)" @keydown.enter.prevent>
     <p v-if="unavailable" class="mb-3 text-sm text-muted">{{ t('catalog.unavailable') }}</p>
-    <SkeletonBlock v-else-if="items === null" height="3rem" />
-    <p v-else-if="!entries.length" class="text-sm text-muted">{{ t('services.emptyCatalog') }}</p>
+    <SkeletonBlock v-else-if="items === null || options?.pending.value" height="3rem" />
+    <p v-else-if="!entries.length" class="text-sm text-muted">{{ search.trim() ? t('services.noMatches') : t('services.emptyCatalog') }}</p>
     <ul class="gap-x-8 lg:columns-2">
       <li v-for="(entry, index) in entries" :key="entry.code" class="break-inside-avoid py-1">
         <label class="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 text-sm sm:grid-cols-[auto_10rem_minmax(0,1fr)]">
@@ -35,6 +38,8 @@ function select(code: string, checked: boolean) {
         </label>
       </li>
     </ul>
+    <p v-if="options?.moreError.value" class="mt-2 text-sm text-danger-ink">{{ t('services.moreFailed') }}</p>
+    <button v-if="options?.next.value" type="button" class="button mt-3" :disabled="options.loadingMore.value" @click="options.more()">{{ t('services.more') }}</button>
     <details v-if="selected.length" class="mt-3 text-sm">
       <summary class="cursor-pointer text-muted">{{ t('services.selectedEnv') }}</summary>
       <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">

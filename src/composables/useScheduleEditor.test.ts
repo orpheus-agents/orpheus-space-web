@@ -115,7 +115,7 @@ async function setup(edit = false, email: string | null = null, catalogServices:
     user: { subject: 'operator', display_name: 'Operator', email }, expires_at: null,
   })
   const fetcher = vi.fn((url: string) => {
-    if (url.endsWith('/services')) return Promise.resolve(Response.json(catalogServices ?? { error: { code: 'core_unavailable' } }, { status: catalogServices ? 200 : 503 }))
+    if (url.includes('/services')) return Promise.resolve(Response.json(catalogServices ?? { error: { code: 'core_unavailable' } }, { status: catalogServices ? 200 : 503 }))
     if (url.endsWith('/schedules/settings')) return Promise.resolve(Response.json({ browser_auth: SettingsBrowser_auth.saml, default_template: catalogs.defaultTemplate ?? 'fixture', default_profile: catalogs.defaultProfile ?? 'default' }))
     if (url.includes('/templates')) {
       return Promise.resolve(catalogs.templates ? Response.json(templatePage(url, catalogs.templates.items)) : Response.json({ error: { code: 'core_unavailable' } }, { status: 503 }))
@@ -170,7 +170,7 @@ it('prefills the owner once for new schedules, leaving edits and cleared values 
   const edit = await setup(true, 'operator@example.com')
   expect(edit.state.form.owner_email).toBe('alice@example.com')
   edit.fetcher.mockImplementation((url: string) => Promise.resolve(Response.json(
-    url.includes('/profiles') ? profilePage(url) : url.includes('/templates') ? templatePage(url) : url.endsWith('/services') ? services() : schedule({ owner_email: null }),
+    url.includes('/profiles') ? profilePage(url) : url.includes('/templates') ? templatePage(url) : url.includes('/services') ? services() : schedule({ owner_email: null }),
   )))
   await edit.state.load()
   expect(edit.state.form.owner_email).toBe('')
@@ -179,7 +179,7 @@ it('prefills the owner once for new schedules, leaving edits and cleared values 
   expect(missing.state.form.owner_email).toBe('')
 })
 it('keeps unavailable selected codes removable even when the catalog is empty', async () => {
-  const { state } = await setup(false, null, { items: [] }, true)
+  const { state } = await setup(false, null, { items: [], next_cursor: null, prev_cursor: null }, true)
   expect(wrapper.text()).toContain('No services configured')
   expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(0)
   state.form.services = ['retired']
@@ -352,7 +352,7 @@ it('recovers initially unavailable catalogs independently without overwriting ed
   expect(state.form.profile).toBe('')
   expect(state.form.template).toBe('fixture')
   state.form.template = 'reports:v2'
-  fetcher.mockImplementation((url: string) => Promise.resolve(Response.json(url.includes('/profiles') ? profilePage(url) : url.endsWith('/services') ? services() : url.endsWith('/settings') ? settings() : templatePage(url))))
+  fetcher.mockImplementation((url: string) => Promise.resolve(Response.json(url.includes('/profiles') ? profilePage(url) : url.includes('/services') ? services() : url.endsWith('/settings') ? settings() : templatePage(url))))
   await state.profile.refresh()
   await flushPromises()
   expect(state.form.profile).toBe('default')

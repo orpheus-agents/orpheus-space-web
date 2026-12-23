@@ -4,7 +4,7 @@ import { Status, SessionMode } from '../api/generated'
 import { useSchedule } from '../composables/useSchedule'
 import { useSettings } from '../composables/useSettings'
 import { formatDate } from '../format'
-import { useCatalogs } from '../composables/useCatalogs'
+import { useSelectedServices } from '../composables/useCatalogs'
 import { useProfile } from '../composables/useProfiles'
 import { useTemplate } from '../composables/useTemplates'
 import CronDescription from '../components/CronDescription.vue'
@@ -17,8 +17,8 @@ import RichText from '../components/RichText.vue'
 import SelectedServices from '../components/SelectedServices.vue'
 const { t, locale } = useI18n()
 const { timeZone } = useSettings()
-const catalogs = useCatalogs()
 const { data, error, pending, updatedAt, disconnected, refresh, toggle, runNow, busy, confirm, execute } = useSchedule()
+const catalogs = useSelectedServices(() => data.value?.services ?? [])
 const profile = useProfile(() => data.value?.profile ?? '')
 const template = useTemplate(() => data.value?.template ?? '')
 </script>
@@ -84,7 +84,7 @@ const template = useTemplate(() => data.value?.template ?? '')
         </div>
         <div class="col-span-full">
           <dt class="caps mb-2 text-muted">{{ t('services.title') }}</dt>
-          <dd><SelectedServices :codes="data.services" :items="catalogs.services.data.value?.items ?? null" :unavailable="catalogs.services.disconnected.value" /></dd>
+          <dd><SelectedServices :codes="data.services" :items="catalogs.data.value" :unavailable="catalogs.disconnected.value" /></dd>
         </div>
       </dl>
       <h2 class="caps mb-3 text-muted">{{ t('schedule.prompt') }}</h2>

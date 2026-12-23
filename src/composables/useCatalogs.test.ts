@@ -1,0 +1,60 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { defineComponent, ref } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { services } from '../test/fixtures'
+import { useCatalogs, useSelectedServices } from './useCatalogs'
+
+let wrapper: ReturnType<typeof mount>
+afterEach(() => {
+  wrapper.unmount()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+function within<T>(setup: () => T): T {
+  let state!: T
+  wrapper = mount(defineComponent({ setup() { state = setup(); return () => null } }))
+  return state
+}
+
+it('looks up distinct selections in batches and does not publish an incomplete result', async () => {
+  const calls: string[][] = []
+  const codes = Array.from({ length: 51 }, (_, i) => 'service-' + i)
+  vi.stubGlobal('fetch', async (url: string) => {
+    const query = new URL(url, 'http://localhost').searchParams
+    const code = query.getAll('code')
+    calls.push(code)
+    if (calls.length === 2) return Response.json({}, { status: 503 })
+    return Response.json({ ...services(), items: code.map(key => ({ ...services().items[0], code: key })) })
+  })
+  const state = within(() => useSelectedServices(() => [...codes, codes[0]]))
+  await flushPromises()
+  expect(calls.map(batch => batch.length)).toEqual([50, 1])
+  expect(state.disconnected.value).toBe(true)
+  expect(state.data.value).toBeNull()
+  await state.refresh()
+  expect(state.data.value).toHaveLength(51)
+})
+
+it('preserves selected services while loading more or changing the search', async () => {
+  vi.useFakeTimers()
+  const [a, b] = services().items
+  const codes = ref<string[]>([])
+  vi.stubGlobal('fetch', async (url: string) => {
+    const q = new URL(url, 'http://localhost').searchParams
+    const page = services()
+    if (q.has('code')) return Response.json({ ...page, items: [b] })
+    if (q.has('cursor')) return Response.json({ ...page, items: [b], prev_cursor: 'first' })
+    return Response.json({ ...page, items: q.has('search') ? [] : [a], next_cursor: q.has('search') ? null : 'more' })
+  })
+  const state = within(() => useCatalogs(() => codes.value))
+  await flushPromises()
+  expect(state.items.value).toEqual([a])
+  await state.options.more()
+  expect(state.items.value).toEqual([a, b])
+  codes.value = [b.code]
+  await flushPromises()
+  state.options.search('unrelated')
+  await vi.advanceTimersByTimeAsync(250)
+  expect(state.items.value).toEqual([b])
+  expect(state.options.next.value).toBeNull()
+})

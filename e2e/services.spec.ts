@@ -17,7 +17,15 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
       if (path === '/api/v1/profiles') return route.fulfill({ json: profilePage(route.request().url()) })
       if (path === '/api/v1/schedules/settings') return route.fulfill({ json: settings() })
       if (path === '/api/v1/templates') return route.fulfill({ json: templatePage(route.request().url()) })
-      if (path === '/api/v1/services') return route.fulfill({ json: services() })
+      if (path === '/api/v1/services') {
+        const params = new URL(request.url()).searchParams
+        const codes = params.getAll('code')
+        const { items } = services()
+        if (codes.length) return route.fulfill({ json: { ...services(), items: items.filter(item => codes.includes(item.code)) } })
+        return route.fulfill({ json: params.get('cursor') === 'next'
+          ? { items: items.slice(1), next_cursor: null, prev_cursor: 'prev' }
+          : { items: items.slice(0, 1), next_cursor: 'next', prev_cursor: null } })
+      }
       if (path.endsWith('/occurrences')) return route.fulfill({ json: { items: [], next_cursor: null } })
       if (request.method() === 'PATCH') {
         written = request.postDataJSON()
@@ -38,6 +46,9 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
     await page.keyboard.press('Enter')
     await expect(choices.getByText('GITLAB_REGISTRY_TOKEN', { exact: true })).toBeVisible()
     await expect(choices.getByText('ORPHEUS_SPACE_API_KEY', { exact: true })).toHaveCount(0)
+    await expect(choices.getByRole('checkbox', { name: 'GitLab Registry', exact: true })).toBeChecked()
+    await expect(choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).toHaveCount(0)
+    await choices.getByRole('button', { name: locale === 'en' ? 'Show more' : 'Показать ещё' }).click()
     await expect(choices.getByRole('checkbox', { name: 'GitLab Registry', exact: true })).toBeChecked()
     await choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true }).focus()
     await page.keyboard.press('Space')

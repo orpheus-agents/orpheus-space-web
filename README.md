@@ -134,7 +134,9 @@ access handling. Opening an editor or receiving `schedule_forbidden` refreshes
 session permissions without reloading the page. If an administrator loses full
 access while creating a schedule, the draft is kept and its owner switches to
 the current user. The server enforces every restriction independently of the UI.
-The editor lists services from the core database and submits their codes.
+Search services by code, name or description. Use **Show more** to load
+the next page. Selected codes are looked up separately and stay visible
+when the search changes. The editor submits codes from all pages.
 Service choices are a checklist of names and descriptions; one disclosure under
 it lists the ENV names of the selection. Schedule cards list the selected
 services by name in one row, and a name shows its description and ENV names on

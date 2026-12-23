@@ -13,7 +13,7 @@ test('new schedule uses the signed-in email and handles an empty service catalog
     if (path.endsWith('/profiles')) return route.fulfill({ json: profilePage(route.request().url()) })
     if (path.endsWith('/schedules/settings')) return route.fulfill({ json: settings() })
     if (path.endsWith('/templates')) return route.fulfill({ json: templatePage(route.request().url()) })
-    if (path.endsWith('/services')) return route.fulfill({ json: { items: [] } })
+    if (path.endsWith('/services')) return route.fulfill({ json: { items: [], next_cursor: null, prev_cursor: null } })
     return route.fulfill({ json: schedule() })
   })
   await page.goto('/schedules/new')
