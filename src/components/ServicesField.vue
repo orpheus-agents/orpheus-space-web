@@ -10,6 +10,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const { t } = useI18n()
 const id = useId()
 const search = ref('')
+const searchInput = ref<HTMLInputElement>()
 const available = computed(() => new Map(props.items?.map(item => [item.code, item])))
 const matches = computed(() => props.options?.items.value.map(item => item.code).filter(code => available.value.has(code)) ?? [])
 const entries = computed(() => {
@@ -32,7 +33,7 @@ async function showMore(event: MouseEvent) {
   const choices = Array.from(list.value.querySelectorAll('input'))
   const first = choices.find(input => !before.has(input.value))
   if (first) first.focus()
-  else if (!button.isConnected) choices.at(-1)?.focus()
+  else if (!button.isConnected) (choices.at(-1) ?? searchInput.value)?.focus()
 }
 function select(code: string, checked: boolean) {
   emit('update:modelValue', checked ? [...props.modelValue, code].sort() : props.modelValue.filter((item) => item !== code))
@@ -42,7 +43,7 @@ function select(code: string, checked: boolean) {
   <fieldset :aria-describedby="`${id}-hint ${id}-error`" :aria-invalid="!!error">
     <legend class="caps mb-3 text-muted">{{ t('services.title') }}</legend>
     <p :id="`${id}-hint`" class="mb-3 text-sm text-muted">{{ t('services.hint') }}</p>
-    <input v-if="options" v-model="search" type="search" class="field mb-3 w-full sm:max-w-sm" :aria-label="t('services.search')" :placeholder="t('services.search')" @input="options.search(($event.target as HTMLInputElement).value)" @keydown.enter.prevent>
+    <input v-if="options" ref="searchInput" v-model="search" type="search" class="field mb-3 w-full sm:max-w-sm" :aria-label="t('services.search')" :placeholder="t('services.search')" @input="options.search(($event.target as HTMLInputElement).value)" @keydown.enter.prevent>
     <p v-if="unavailable" class="mb-3 text-sm text-muted">{{ t('catalog.unavailable') }}</p>
     <SkeletonBlock v-else-if="items === null || (options?.pending.value && !options.loaded.value)" height="3rem" />
     <p v-else-if="search.trim() && options?.loaded.value && !matches.length" class="text-sm text-muted">{{ t('services.noMatches') }}</p>

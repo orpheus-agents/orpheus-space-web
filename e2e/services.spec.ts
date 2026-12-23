@@ -115,3 +115,27 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
     expect(pageErrors).toEqual([])
   })
 }
+
+test('keyboard paging returns to search if the final response leaves no choices', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('orpheus_locale', 'en'))
+  await page.route('**/api/v1/**', async route => {
+    const url = new URL(route.request().url())
+    const path = url.pathname
+    if (path.endsWith('/auth/session')) return route.fulfill({ json: { mode: 'anonymous', authenticated: true, read_access: true, write_access: true, can_manage_all: true, user: null, expires_at: null } })
+    if (path.endsWith('/profiles')) return route.fulfill({ json: profilePage(url.href) })
+    if (path.endsWith('/templates')) return route.fulfill({ json: templatePage(url.href) })
+    if (path.endsWith('/settings')) return route.fulfill({ json: settings() })
+    if (path.endsWith('/services')) {
+      const first = !url.searchParams.has('cursor') && !url.searchParams.has('code')
+      return route.fulfill({ json: { ...services(), items: first ? services().items.slice(0, 1) : [], next_cursor: first ? 'last' : null } })
+    }
+    return route.fulfill({ json: schedule({ services: [] }) })
+  })
+  await page.goto(`/schedules/${taskID}/edit`)
+  const group = page.getByRole('group', { name: 'Services', exact: true })
+  await group.getByRole('checkbox', { name: 'GitLab Registry', exact: true }).click()
+  await group.getByRole('checkbox', { name: 'gitlab-registry', exact: true }).click()
+  await expect(group.getByRole('checkbox')).toHaveCount(0)
+  await group.getByRole('button', { name: 'Show more' }).press('Enter')
+  await expect(group.getByRole('searchbox')).toBeFocused()
+})
