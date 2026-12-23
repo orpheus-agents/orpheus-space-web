@@ -68,7 +68,6 @@ export function useCatalogOptions<T>(request: (signal: AbortSignal, query: strin
       if (signal.aborted) return
       items.value = [...items.value, ...page.items]
       next.value = page.next_cursor
-      error.value = null
       return true
     } catch (cause) {
       if (!signal.aborted) moreError.value = cause

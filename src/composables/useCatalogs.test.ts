@@ -249,3 +249,22 @@ it('does not report an applied page when refresh cancels the append', async () =
   expect(await pending).toBeFalsy()
   expect(state.items.value).toEqual([a])
 })
+
+it('retries a failed first page even after a successful append', async () => {
+  vi.useFakeTimers()
+  const [a, b] = services().items
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ ...services(), items: [a], next_cursor: 'more' }))
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ ...services(), items: [b] }))
+    .mockResolvedValueOnce(Response.json({ ...services(), items: [b] }))
+  vi.stubGlobal('fetch', fetch)
+  const state = within(() => useCatalogs(() => []))
+  await flushPromises()
+  await state.refresh()
+  await state.options.more()
+  expect(state.disconnected.value).toBe(true)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(state.disconnected.value).toBe(false)
+  expect(state.items.value).toEqual([b])
+})

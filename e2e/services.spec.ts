@@ -80,8 +80,26 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
     await expect(choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).not.toBeChecked()
     await choices.getByText('Manage scheduled tasks').click()
     await expect(choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).toBeChecked()
-    await choices.getByRole('searchbox').fill('absent')
-    await expect(choices.getByText(locale === 'en' ? 'No matching services' : 'Сервисы не найдены')).toBeVisible()
+    const input = choices.getByRole('searchbox')
+    const searches: string[] = []
+    page.on('request', request => {
+      const term = new URL(request.url()).searchParams.get('search')
+      if (term) searches.push(term)
+    })
+    await page.clock.install()
+    await input.focus()
+    await input.dispatchEvent('compositionstart')
+    await input.evaluate((element: HTMLInputElement) => {
+      element.value = 'intermediate'
+      element.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+    })
+    await page.clock.runFor(500)
+    expect(searches).not.toContain('intermediate')
+    await input.evaluate((element: HTMLInputElement) => { element.value = 'absent' })
+    await input.dispatchEvent('compositionend')
+    await page.clock.runFor(500)
+    await expect(choices.getByRole('status')).toHaveText(locale === 'en' ? 'No matching services' : 'Сервисы не найдены')
+    await expect(choices.getByRole('searchbox')).toBeFocused()
     await expect(choices.getByRole('checkbox', { name: 'GitLab Registry', exact: true })).toBeChecked()
     const saved = choices.getByRole('checkbox', { name: 'GitLab Registry', exact: true })
     await saved.click()

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { useCatalogs } from '../composables/useCatalogs'
 import type { Service } from '../api/generated'
@@ -10,6 +10,10 @@ const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const { t } = useI18n()
 const id = useId()
 const search = ref('')
+watch(search, value => props.options?.search(value))
+function onEnter(event: KeyboardEvent) {
+  if (!event.isComposing) event.preventDefault()
+}
 const searchInput = ref<HTMLInputElement>()
 const available = computed(() => new Map(props.items?.map(item => [item.code, item])))
 const matches = computed(() => props.options?.items.value.map(item => item.code).filter(code => available.value.has(code)) ?? [])
@@ -43,11 +47,13 @@ function select(code: string, checked: boolean) {
   <fieldset :aria-describedby="`${id}-hint ${id}-error`" :aria-invalid="!!error">
     <legend class="caps mb-3 text-muted">{{ t('services.title') }}</legend>
     <p :id="`${id}-hint`" class="mb-3 text-sm text-muted">{{ t('services.hint') }}</p>
-    <input v-if="options" ref="searchInput" v-model="search" type="search" class="field mb-3 w-full sm:max-w-sm" :aria-label="t('services.search')" :placeholder="t('services.search')" @input="options.search(($event.target as HTMLInputElement).value)" @keydown.enter.prevent>
+    <input v-if="options" ref="searchInput" v-model="search" type="search" class="field mb-3 w-full sm:max-w-sm" :aria-label="t('services.search')" :placeholder="t('services.search')" @keydown.enter="onEnter">
     <p v-if="unavailable" class="mb-3 text-sm text-muted">{{ t('catalog.unavailable') }}</p>
     <SkeletonBlock v-else-if="items === null || (options?.pending.value && !options.loaded.value)" height="3rem" />
-    <p v-else-if="search.trim() && options?.loaded.value && !matches.length" class="text-sm text-muted">{{ t('services.noMatches') }}</p>
-    <p v-else-if="!entries.length" class="text-sm text-muted">{{ t('services.emptyCatalog') }}</p>
+    <p v-else-if="!search.trim() && !entries.length" class="text-sm text-muted">{{ t('services.emptyCatalog') }}</p>
+    <div role="status" class="text-sm text-muted">
+      <span v-if="search.trim() && options?.loaded.value && !matches.length">{{ t('services.noMatches') }}</span>
+    </div>
     <ul ref="list" class="gap-x-8 lg:columns-2">
       <li v-for="(entry, index) in entries" :key="entry.code" class="break-inside-avoid py-1">
         <label class="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 text-sm sm:grid-cols-[auto_10rem_minmax(0,1fr)]">
