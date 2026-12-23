@@ -84,7 +84,7 @@ const template = useTemplate(() => data.value?.template ?? '')
         </div>
         <div class="col-span-full">
           <dt class="caps mb-2 text-muted">{{ t('services.title') }}</dt>
-          <dd><SelectedServices :codes="data.services" :items="catalogs.resolved.value" :unavailable="catalogs.disconnected.value || catalogs.data.value === null" /></dd>
+          <dd><SelectedServices :codes="data.services" :items="catalogs.resolved.value" :missing="catalogs.missing.value" /></dd>
         </div>
       </dl>
       <h2 class="caps mb-3 text-muted">{{ t('schedule.prompt') }}</h2>

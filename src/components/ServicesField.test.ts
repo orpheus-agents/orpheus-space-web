@@ -5,7 +5,7 @@ import SelectedServices from './SelectedServices.vue'
 import { services } from '../test/fixtures'
 
 it('shows names and descriptions without selecting defaults and lists ENV names of the selection on demand', async () => {
-  const wrapper = mount(ServicesField, { props: { storedCodes: [], modelValue: [], items: services().items, unavailable: false } })
+  const wrapper = mount(ServicesField, { props: { missing: new Set<string>(), storedCodes: [], modelValue: [], items: services().items, unavailable: false } })
   expect(wrapper.findAll('input').every((node) => !(node.element as HTMLInputElement).checked)).toBe(true)
   const input = wrapper.get('input[value="gitlab-registry"]')
   expect(wrapper.get(`[id="${input.attributes('aria-labelledby')}"]`).text()).toBe('GitLab Registry')
@@ -28,12 +28,12 @@ it('shows names and descriptions without selecting defaults and lists ENV names 
 })
 
 it('preserves selected codes through offline and empty catalogs and allows removal', async () => {
-  const wrapper = mount(ServicesField, { props: { storedCodes: ['retired'], modelValue: ['retired'], items: null, unavailable: true, error: 'Select available services.' } })
+  const wrapper = mount(ServicesField, { props: { missing: new Set<string>(), storedCodes: ['retired'], modelValue: ['retired'], items: null, unavailable: true, error: 'Select available services.' } })
   expect(wrapper.get<HTMLInputElement>('input[value="retired"]').element.checked).toBe(true)
   expect(wrapper.text()).not.toContain('Unavailable service')
   expect(wrapper.get('[role=alert]').text()).toBe('Select available services.')
   expect(wrapper.get('fieldset').attributes('aria-invalid')).toBe('true')
-  await wrapper.setProps({ items: [], unavailable: false })
+  await wrapper.setProps({ items: [], unavailable: false, missing: new Set(['retired']) })
   expect(wrapper.text()).toContain('Unavailable service')
   await wrapper.get('input[value="retired"]').setValue(false)
   expect(wrapper.emitted('update:modelValue')).toEqual([[[]]])
@@ -47,7 +47,7 @@ it('preserves selected codes through offline and empty catalogs and allows remov
 })
 
 it('keeps the last loaded options usable after a catalog refresh fails', async () => {
-  const wrapper = mount(ServicesField, { props: { storedCodes: [], modelValue: ['gitlab-registry'], items: services().items, unavailable: false } })
+  const wrapper = mount(ServicesField, { props: { missing: new Set<string>(), storedCodes: [], modelValue: ['gitlab-registry'], items: services().items, unavailable: false } })
   await wrapper.setProps({ unavailable: true })
   expect(wrapper.text()).toContain('Pull container images')
   expect(wrapper.text()).not.toContain('Unavailable service')
@@ -57,7 +57,7 @@ it('keeps the last loaded options usable after a catalog refresh fails', async (
 })
 
 it('lists selected services by name and follows catalog details in the tooltip', async () => {
-  const wrapper = mount(SelectedServices, { props: { codes: ['gitlab-registry', 'retired'], items: services().items, unavailable: false }, attachTo: document.body })
+  const wrapper = mount(SelectedServices, { props: { codes: ['gitlab-registry', 'retired'], items: services().items, missing: new Set(['retired']) }, attachTo: document.body })
   expect(wrapper.find('input').exists()).toBe(false)
   expect(wrapper.findAll('li').map((node) => node.text())).toEqual(['GitLab Registry,', 'retired (unavailable)'])
   // Descriptions and ENV names take no room in the card until a name is focused or hovered.
@@ -75,7 +75,7 @@ it('lists selected services by name and follows catalog details in the tooltip',
   await wrapper.get('button').trigger('focus')
   await flushPromises()
   expect(tooltip()!.querySelector('p')!.textContent).toBe('Updated catalog description')
-  await wrapper.setProps({ items: null, unavailable: true })
+  await wrapper.setProps({ items: null, missing: new Set<string>() })
   expect(tooltip()).toBeNull()
   expect(wrapper.find('button').exists()).toBe(false)
   expect(wrapper.findAll('li').map((node) => node.text())).toEqual(['gitlab-registry,', 'retired'])

@@ -104,7 +104,7 @@ function changeZone(value: string) {
         <option v-for="mode in Object.values(SessionMode)" :key="mode" :value="mode">{{ t(`sessionMode.${mode}`) }}</option>
       </select></label>
       <p class="text-sm text-muted">{{ t('schedule.sessionHint') }}</p>
-      <ServicesField v-model="form.services" :stored-codes="editor.storedServices.value" :items="editor.catalogs.items.value" :options="editor.catalogs.options" :checking="editor.catalogs.selected.data.value === null" :unavailable="editor.catalogs.selected.disconnected.value" :error="fieldErrors.services" />
+      <ServicesField v-model="form.services" :stored-codes="editor.storedServices.value" :items="editor.catalogs.items.value" :options="editor.catalogs.options" :missing="editor.catalogs.selected.missing.value" :unavailable="!!editor.catalogs.options.error.value" :error="fieldErrors.services" />
     </section>
     <div class="flex flex-wrap gap-3">
       <button class="button-primary" type="submit" :disabled="editor.busy.value || !editor.canSave.value">{{ t('common.save') }}</button>

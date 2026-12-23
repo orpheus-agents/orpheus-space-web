@@ -5,14 +5,13 @@ import type { useCatalogs } from '../composables/useCatalogs'
 import type { Service } from '../api/generated'
 import FieldError from './FieldError.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
-const props = defineProps<{ modelValue: string[]; storedCodes: string[]; items: Service[] | null; unavailable: boolean; options?: ReturnType<typeof useCatalogs>['options']; checking?: boolean; error?: string }>()
+const props = defineProps<{ modelValue: string[]; storedCodes: string[]; items: Service[] | null; unavailable: boolean; options?: ReturnType<typeof useCatalogs>['options']; missing: ReadonlySet<string>; error?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const { t } = useI18n()
 const id = useId()
 const search = ref('')
 const entries = computed(() => [...new Set([...(props.items?.map((item) => item.code) ?? []), ...props.storedCodes, ...props.modelValue])].map((code) => ({ code, service: props.items?.find((item) => item.code === code) })))
 const selected = computed(() => entries.value.flatMap((entry) => entry.service && props.modelValue.includes(entry.code) ? [entry.service] : []))
-const loaded = computed(() => props.items !== null && !props.checking && !props.unavailable)
 const list = ref<HTMLUListElement>()
 async function showMore(event: MouseEvent) {
   const button = event.currentTarget as HTMLButtonElement
@@ -23,8 +22,10 @@ async function showMore(event: MouseEvent) {
   await nextTick()
   if (event.detail || options.moreError.value || !list.value) return
   if (document.activeElement !== button && (button.isConnected || document.activeElement !== document.body)) return
-  const first = Array.from(list.value.querySelectorAll('input')).find(input => !before.has(input.value))
-  first?.focus()
+  const choices = Array.from(list.value.querySelectorAll('input'))
+  const first = choices.find(input => !before.has(input.value))
+  if (first) first.focus()
+  else if (!button.isConnected) choices.at(-1)?.focus()
 }
 function select(code: string, checked: boolean) {
   emit('update:modelValue', checked ? [...props.modelValue, code].sort() : props.modelValue.filter((item) => item !== code))
@@ -35,7 +36,7 @@ function select(code: string, checked: boolean) {
     <legend class="caps mb-3 text-muted">{{ t('services.title') }}</legend>
     <p :id="`${id}-hint`" class="mb-3 text-sm text-muted">{{ t('services.hint') }}</p>
     <input v-if="options" v-model="search" type="search" class="field mb-3 w-full sm:max-w-sm" :aria-label="t('services.search')" :placeholder="t('services.search')" @input="options.search(($event.target as HTMLInputElement).value)" @keydown.enter.prevent>
-    <p v-if="options ? options.error.value : unavailable" class="mb-3 text-sm text-muted">{{ t('catalog.unavailable') }}</p>
+    <p v-if="unavailable" class="mb-3 text-sm text-muted">{{ t('catalog.unavailable') }}</p>
     <SkeletonBlock v-else-if="items === null || options?.pending.value" height="3rem" />
     <p v-else-if="search.trim() && options?.loaded.value && !options.items.value.length" class="text-sm text-muted">{{ t('services.noMatches') }}</p>
     <p v-else-if="!entries.length" class="text-sm text-muted">{{ t('services.emptyCatalog') }}</p>
@@ -44,11 +45,11 @@ function select(code: string, checked: boolean) {
         <label class="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 text-sm sm:grid-cols-[auto_10rem_minmax(0,1fr)]">
           <input
             type="checkbox" class="mt-1 accent-accent" :value="entry.code" :checked="modelValue.includes(entry.code)"
-            :aria-labelledby="`${id}-name-${index}`" :aria-describedby="entry.service || loaded ? `${id}-description-${index}` : undefined"
+            :aria-labelledby="`${id}-name-${index}`" :aria-describedby="entry.service || missing.has(entry.code) ? `${id}-description-${index}` : undefined"
             @change="select(entry.code, ($event.target as HTMLInputElement).checked)"
           >
           <span :id="`${id}-name-${index}`" class="min-w-0 break-words font-medium">{{ entry.service?.name ?? entry.code }}</span>
-          <span v-if="entry.service || loaded" :id="`${id}-description-${index}`" class="col-start-2 min-w-0 whitespace-pre-line break-words text-muted sm:col-start-3">{{ entry.service?.description ?? t('services.missing') }}</span>
+          <span v-if="entry.service || missing.has(entry.code)" :id="`${id}-description-${index}`" class="col-start-2 min-w-0 whitespace-pre-line break-words text-muted sm:col-start-3">{{ entry.service?.description ?? t('services.missing') }}</span>
         </label>
       </li>
     </ul>

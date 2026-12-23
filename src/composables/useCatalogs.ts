@@ -48,7 +48,8 @@ export function useSelectedServices(selection: () => string[]) {
     return page
   }
   const resolved = computed(() => [...details.value.values()].flatMap(entry => entry.service ?? []))
-  return { ...resource, resolved, loadPage, visible }
+  const missing = computed(() => new Set([...details.value].filter(([, entry]) => !entry.service).map(([code]) => code)))
+  return { ...resource, resolved, missing, loadPage, visible }
 }
 
 export function useCatalogs(selection: () => string[]) {

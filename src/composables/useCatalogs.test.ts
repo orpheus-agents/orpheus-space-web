@@ -177,3 +177,17 @@ it('does not reoffer a deleted row after unchecking it on the old page', async (
   await vi.advanceTimersByTimeAsync(250)
   expect(state.items.value).toEqual([a])
 })
+
+it('retains a confirmed missing code when a new selection lookup fails', async () => {
+  const codes = ref(['retired'])
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ ...services(), items: [] }))
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+  vi.stubGlobal('fetch', fetch)
+  const state = within(() => useSelectedServices(() => codes.value))
+  await flushPromises()
+  codes.value = ['retired', 'another']
+  expect([...state.missing.value]).toEqual(['retired'])
+  await flushPromises()
+  expect(state.disconnected.value).toBe(true)
+  expect([...state.missing.value]).toEqual(['retired'])
+})

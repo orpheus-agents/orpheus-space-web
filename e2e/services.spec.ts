@@ -84,6 +84,8 @@ for (const locale of ['en', 'ru']) for (const theme of ['light', 'dark']) {
     await expect(choices.getByText(locale === 'en' ? 'No matching services' : 'Сервисы не найдены')).toBeVisible()
     await expect(choices.getByRole('checkbox', { name: 'GitLab Registry', exact: true })).toBeChecked()
     await choices.getByRole('searchbox').clear()
+    await choices.getByRole('button', { name: locale === 'en' ? 'Show more' : 'Показать ещё' }).press('Enter')
+    await expect(choices.getByRole('checkbox', { name: 'Orpheus Space', exact: true })).toBeFocused()
     await page.screenshot({ path: `test-results/services-editor-${locale}-${theme}.png`, fullPage: true })
     await page.getByRole('button', { name: locale === 'en' ? 'Save' : 'Сохранить', exact: true }).click()
     await expect(page).toHaveURL(`/schedules/${taskID}`)
