@@ -13,6 +13,7 @@ afterEach(() => { wrapper?.unmount(); vi.unstubAllGlobals() })
 
 describe('card resume', () => {
     it.each([
+      { status: 422, error: { code: 'validation_error', details: [{ path: ['body', 'template'], code: 'incompatible_harness' }] }, message: 'This template does not support the selected profile’s harness. Choose another template or profile.' },
       { status: 422, error: { code: 'validation_error', details: [{ path: ['body', 'services'], code: 'unknown_service' }] }, message: 'A selected service is unavailable. Edit the schedule’s services before resuming.' },
       { status: 422, error: { code: 'validation_error', details: [{ path: ['body', 'template'], code: 'template_inactive' }, { path: ['body', 'services'], code: 'unknown_service' }] }, message: 'The schedule’s template is inactive or no longer registered. Choose an active template before resuming.' },
       { status: 503, error: { code: 'core_unavailable' }, message: 'Cannot check the profile, template and services while Orpheus is unavailable. Try resuming later.' },

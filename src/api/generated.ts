@@ -77,7 +77,7 @@ export type paths = {
         };
         /**
          * Get a page of Orpheus templates
-         * @description Returns active and inactive templates. The name filters are mutually exclusive. Cursors are bound to the filters; restart pagination after changing them.
+         * @description Returns active and inactive templates with their supported harnesses. The name filters are mutually exclusive. Cursors are bound to the filters; restart pagination after changing them.
          */
         get: operations["GetTemplates"];
         put?: never;
@@ -411,6 +411,7 @@ export type components = {
             id: string;
             name: string;
             template_name: string;
+            harnesses: TemplateHarnesses[];
             tag: string | null;
             description: string | null;
             active: boolean;
@@ -424,7 +425,7 @@ export type components = {
         CreateSchedule: {
             /** @description Exact Orpheus profile name; creation uses the configured default when omitted. Every save except a pure pause requires an active profile and account. */
             profile?: string;
-            /** @description Exact Orpheus template name; creation uses the configured default when omitted. */
+            /** @description Exact Orpheus template name; creation uses the configured default when omitted. If the template does not support the profile harness, creation returns 422 with incompatible_harness at body.template. */
             template?: string;
             name: string;
             prompt: string;
@@ -440,7 +441,7 @@ export type components = {
         UpdateSchedule: {
             /** @description Exact Orpheus profile name; omitted keeps the stored choice; a change starts a new reusable session. */
             profile?: string;
-            /** @description Exact Orpheus template name; omitted keeps the stored choice; a change starts a new reusable session. */
+            /** @description Exact Orpheus template name; omitted keeps the stored choice; a change starts a new reusable session. Incompatible selections return 422 with incompatible_harness at body.template, even when only the profile changes. */
             template?: string;
             name?: string;
             prompt?: string;
@@ -840,6 +841,8 @@ export interface operations {
         parameters: {
             query?: {
                 active?: boolean;
+                /** @description Only templates that support this profile harness. */
+                harness?: PathsApiV1TemplatesGetParametersQueryHarness;
                 /** @description Exact stored name, including any team slug and tag; case-sensitive. */
                 name?: string;
                 /** @description Literal case-insensitive substring of the stored name. */
@@ -1201,6 +1204,10 @@ export interface operations {
         };
     };
 }
+export enum PathsApiV1TemplatesGetParametersQueryHarness {
+    codex = "codex",
+    opencode = "opencode"
+}
 export enum Status {
     active = "active",
     paused = "paused"
@@ -1233,6 +1240,10 @@ export enum CodexProfilePersonality {
     none = "none",
     friendly = "friendly",
     pragmatic = "pragmatic"
+}
+export enum TemplateHarnesses {
+    codex = "codex",
+    opencode = "opencode"
 }
 export enum SettingsBrowser_auth {
     api_only = "api_only",

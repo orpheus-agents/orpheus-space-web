@@ -1,8 +1,8 @@
 -- Disposable template catalog used for selection and new core sessions.
-INSERT INTO templates (id, template_name, tag, agentbox_template_id, description)
+INSERT INTO templates (id, template_name, tag, agentbox_template_id, description, harnesses)
 VALUES
-    ('33333333-3333-4333-8333-333333333333', 'fixture', NULL, 'fixture-standard', 'Standard integration sandbox'),
-    ('44444444-4444-4444-8444-444444444444', 'reports', 'v2', 'fixture-reports', 'Tools for reports')
+    ('33333333-3333-4333-8333-333333333333', 'fixture', NULL, 'fixture-standard', 'Standard integration sandbox', ARRAY['codex']),
+    ('44444444-4444-4444-8444-444444444444', 'reports', 'v2', 'fixture-reports', 'Tools for reports', ARRAY['codex','opencode'])
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO llm_accounts (id, name, harness, provider, auth_mode, credential_store, credential_key)

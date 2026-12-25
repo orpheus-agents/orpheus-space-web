@@ -6,7 +6,7 @@ import { provideToasts } from './useToasts'
 import { useScheduleEditor } from './useScheduleEditor'
 import { useSettings } from './useSettings'
 import { profiles, profile, profilePage, settings, template, templatePage, templates, services, schedule } from '../test/fixtures'
-import { AuthSessionMode, SettingsBrowser_auth, type Profiles, type Templates, type AuthSession, type Services } from '../api/generated'
+import { AuthSessionMode, SettingsBrowser_auth, TemplateHarnesses, type Profiles, type Templates, type AuthSession, type Services } from '../api/generated'
 import { provideAuthSession } from './useAuth'
 import ScheduleForm from '../components/ScheduleForm.vue'
 let wrapper: ReturnType<typeof mount>
@@ -337,7 +337,7 @@ it('requires an explicit choice when a catalog has no default, without inventing
   choices.items.forEach((item) => item.is_default = false)
   const { state, fetcher } = await setup(false, null, services(), false, { profiles: choices, templates: templates(), defaultProfile: 'missing' })
   expect(state.form.profile).toBe('')
-  expect(state.form.template).toBe('fixture')
+  expect(state.form.template).toBe('')
   state.form.prompt = 'Work'
   fetcher.mockClear()
   await state.save()
@@ -350,7 +350,7 @@ it('recovers initially unavailable catalogs independently without overwriting ed
   expect(state.loading.value).toBe(false)
   expect(state.error.value).toBeNull()
   expect(state.form.profile).toBe('')
-  expect(state.form.template).toBe('fixture')
+  expect(state.form.template).toBe('')
   state.form.template = 'reports:v2'
   fetcher.mockImplementation((url: string) => Promise.resolve(Response.json(url.includes('/profiles') ? profilePage(url) : url.includes('/services') ? services() : url.endsWith('/settings') ? settings() : templatePage(url))))
   await state.profile.refresh()
@@ -370,7 +370,7 @@ it('keeps an unchecked profile and blocks saving until the exact catalog check s
   const bodies: Record<string, unknown>[] = []
   fetcher.mockImplementation((url: string, request?: RequestInit) => {
     if (request?.method) { bodies.push(JSON.parse(request.body as string)); return Promise.resolve(Response.json(schedule())) }
-    return Promise.resolve(Response.json(url.includes('/profiles') ? profilePage(url) : settings()))
+    return Promise.resolve(Response.json(url.includes('/profiles') ? profilePage(url) : url.includes('/templates') ? templatePage(url) : settings()))
   })
   await state.profile.refresh()
   await state.save()
@@ -380,7 +380,12 @@ it('keeps an unchecked profile and blocks saving until the exact catalog check s
   state.form.model = 'explicit-model'
   await flushPromises()
   await state.save()
-  expect(bodies[1]).toMatchObject({ profile: 'research', model: 'explicit-model' })
+  expect(bodies).toHaveLength(1)
+  expect(state.fieldErrors.template).toContain('does not support')
+  state.form.template = 'reports:v2'
+  await flushPromises()
+  await state.save()
+  expect(bodies[1]).toMatchObject({ profile: 'research', template: 'reports:v2', model: 'explicit-model' })
 })
 
 it.each([
@@ -520,4 +525,62 @@ it('keeps stored services available to undo an offline removal without losing th
   await input().setValue(true)
   expect(state.form.services).toEqual(['gitlab-registry'])
   expect(state.form.name).toBe('Unsaved title')
+})
+
+it('keeps the saved template visible, blocks incompatible saves and accepts a shared template', async () => {
+  const { state, fetcher } = await setup(true, null, services(), true)
+  expect(state.template.options.items.value.map(item => item.name)).toEqual(['fixture', 'reports:v2'])
+  state.form.profile = 'research'
+  await flushPromises()
+  expect(state.form.template).toBe('fixture')
+  expect(state.template.state.value).toBe('incompatible')
+  expect(wrapper.text()).toContain('This template does not support the selected profile’s harness. Choose another template or profile.')
+  expect(state.template.options.items.value.map(item => item.name)).toEqual(['reports:v2'])
+  fetcher.mockClear()
+  await state.save()
+  expect(fetcher).not.toHaveBeenCalled()
+  expect(state.fieldErrors.template).toContain('does not support')
+  state.form.template = 'reports:v2'
+  await flushPromises()
+  expect(state.template.state.value).toBe('active')
+  expect(state.fieldErrors.template).toBeUndefined()
+  state.form.profile = 'default'
+  await flushPromises()
+  expect(state.template.state.value).toBe('active')
+  expect(state.form.template).toBe('reports:v2')
+})
+
+it('leaves an incompatible creation default unselected', async () => {
+  const { state } = await setup(false, null, services(), false, { profiles: profiles(), templates: templates(), defaultProfile: 'research' })
+  expect(state.form.profile).toBe('research')
+  expect(state.form.template).toBe('')
+  expect(state.template.resolvingDefault.value).toBe(false)
+})
+
+it('explains a mismatch discovered at save time and rechecks both references', async () => {
+  const { state, fetcher } = await setup(true)
+  fetcher.mockClear()
+  fetcher.mockResolvedValueOnce(Response.json({ error: {
+    code: 'validation_error', message: '', phase: null, details: [{ path: ['body', 'template'], code: 'incompatible_harness' }],
+  } }, { status: 422 }))
+  await state.save()
+  expect(state.fieldErrors.template).toContain('does not support')
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(expect.arrayContaining(['/api/v1/templates?name=fixture', '/api/v1/profiles?name=default']))
+  state.form.profile = 'research'
+  await flushPromises()
+  expect(state.fieldErrors.template).toBeUndefined()
+})
+
+it('replaces an offline save error when the same template turns out to be incompatible', async () => {
+  const catalogs: { profiles: Profiles; templates: Templates | null } = { profiles: profiles(), templates: null }
+  const { state } = await setup(true, null, services(), true, catalogs)
+  await state.save()
+  expect(state.fieldErrors.template).toContain('Could not check the template')
+  catalogs.templates = templates()
+  catalogs.templates.items[0].harnesses = [TemplateHarnesses.opencode]
+  await state.template.refresh()
+  await flushPromises()
+  expect(state.template.state.value).toBe('incompatible')
+  expect(wrapper.text()).toContain('This template does not support')
+  expect(wrapper.text()).not.toContain('Could not check the template')
 })

@@ -22,7 +22,7 @@ const id = useId()
 const label = computed(() => t('schedule.template'))
 // A just chosen option describes itself until its exact check confirms it.
 const shown = computed(() => props.current ?? props.options.items.value.find((item) => item.name === props.modelValue) ?? null)
-const blocked = computed(() => props.state === 'inactive' || props.state === 'missing')
+const blocked = computed(() => props.state === 'inactive' || props.state === 'missing' || props.state === 'incompatible')
 const note = (item: Pick<Template, 'is_default'>) => (item.is_default ? t('catalog.default') : undefined)
 const choices = computed(() => {
   const rest = props.options.items.value.filter((item) => item.name !== props.modelValue)
@@ -50,12 +50,13 @@ function end() {
     <HeaderMenu
       :field-id="id" :label="label" :icon="Box" :model-value="modelValue"
       :text="modelValue || t('catalog.choose')" :options="choices" searchable remote
-      :described-by="`${id}-hint`" :invalid="!!error"
+      :described-by="`${id}-hint`" :invalid="!!error || blocked"
       @update:model-value="emit('update:modelValue', $event)" @search="options.search" @end="end"
     >
       <template #footer>
         <div class="px-3 py-2 text-sm text-muted" aria-live="polite">
-          <p v-if="options.error.value" class="flex flex-wrap items-center justify-between gap-2">
+          <p v-if="options.needsProfile.value">{{ t('template.chooseProfile') }}</p>
+          <p v-else-if="options.error.value" class="flex flex-wrap items-center justify-between gap-2">
             {{ t('catalog.unavailable') }}<button type="button" class="button h-8 px-3" @click="options.reload">{{ t('common.retry') }}</button>
           </p>
           <p v-else-if="options.pending.value">{{ t('catalog.loading') }}</p>

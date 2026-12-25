@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { mount } from '@vue/test-utils'
 import TemplateField from './TemplateField.vue'
 import { template } from '../test/fixtures'
@@ -8,7 +8,7 @@ import type { TemplateState, useTemplateOptions } from '../composables/useTempla
 
 function options(items: Template[] = [template({ id: '44444444-4444-4444-8444-444444444444', name: 'reports:v2', description: 'Tools for reports' })]) {
   return {
-    items: shallowRef(items), next: ref<string | null>(null), loaded: ref(true), pending: ref(false), loadingMore: ref(false),
+    needsProfile: computed(() => false), items: shallowRef(items), next: ref<string | null>(null), loaded: ref(true), pending: ref(false), loadingMore: ref(false),
     error: shallowRef<unknown>(null), moreError: shallowRef<unknown>(null),
     reload: vi.fn(async () => undefined), more: vi.fn(async () => undefined), search: vi.fn(),
   } satisfies ReturnType<typeof useTemplateOptions>
