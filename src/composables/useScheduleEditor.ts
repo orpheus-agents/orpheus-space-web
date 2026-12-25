@@ -15,7 +15,7 @@ import { useAuthSession, useRefreshAuth } from './useAuth'
 const FIELDS = ['name', 'prompt', 'cron', 'timezone', 'status', 'model', 'owner_email', 'session_mode', 'services', 'profile', 'template'] as const
 export type Field = (typeof FIELDS)[number]
 /** Space explains why a stored template cannot be selected; other problems use the field's own message. */
-const TEMPLATE_PROBLEMS: Partial<Record<string, string>> = { template_inactive: 'template.state.inactive', template_not_found: 'template.state.missing' }
+const TEMPLATE_PROBLEMS: Partial<Record<string, string>> = { incompatible_harness: 'template.state.incompatible', template_inactive: 'template.state.inactive', template_not_found: 'template.state.missing' }
 const PROFILE_PROBLEMS: Partial<Record<string, string>> = { profile_inactive: 'profile.state.inactive', profile_not_found: 'profile.state.missing', account_inactive: 'profile.state.accountInactive' }
 
 export function useScheduleEditor() {
@@ -51,31 +51,11 @@ export function useScheduleEditor() {
   })
   watch(catalogs.options.moreError, error => { if (error) push(t('services.moreFailed')) })
   let originalSelection: { profile: string; template: string } | undefined
-  // A new schedule starts with the configured default only after an exact check finds it active;
+  // A new schedule starts with the configured default only after an exact check finds it active and compatible;
   // there is no fallback to the first available template. One lookup serves the default and the choice.
   const resolvingDefault = ref(!id)
   const resolvingProfile = ref(!id)
   const settings = useResource((signal) => get('/api/v1/schedules/settings', { signal }), () => (resolvingDefault.value || resolvingProfile.value ? 'settings' : null), { interval: 30_000 })
-  const defaultTemplate = computed(() => (resolvingDefault.value ? (settings.data.value?.default_template ?? '') : ''))
-  const lookup = useTemplate(() => form.template || defaultTemplate.value)
-  watch([lookup.state, () => form.template], ([state, template]) => {
-    if (!resolvingDefault.value) return
-    if (template) resolvingDefault.value = false
-    else if (defaultTemplate.value && (state === 'inactive' || state === 'missing')) resolvingDefault.value = false
-    else if (defaultTemplate.value && state === 'active') {
-      form.template = defaultTemplate.value
-      resolvingDefault.value = false
-    }
-  })
-  const template = {
-    current: computed(() => (form.template ? lookup.template.value : null)),
-    state: computed(() => (form.template ? lookup.state.value : 'empty')),
-    resolvingDefault,
-    options: useTemplateOptions(),
-    disconnected: computed(() => lookup.disconnected.value || settings.disconnected.value),
-    pending: computed(() => lookup.pending.value || (resolvingDefault.value && settings.pending.value)),
-    refresh: () => Promise.all([lookup.refresh(), settings.refresh(), template.options.reload()]),
-  }
   const defaultProfile = computed(() => resolvingProfile.value ? (settings.data.value?.default_profile ?? '') : '')
   const profileLookup = useProfile(() => form.profile || defaultProfile.value)
   watch([profileLookup.state, () => form.profile], ([state, name]) => {
@@ -96,6 +76,27 @@ export function useScheduleEditor() {
     pending: computed(() => profileLookup.pending.value || (resolvingProfile.value && settings.pending.value)),
     refresh: () => Promise.all([profileLookup.refresh(), settings.refresh(), profile.options.reload()]),
   }
+  const harness = computed(() => profile.current.value?.harness)
+  const defaultTemplate = computed(() => (resolvingDefault.value ? (settings.data.value?.default_template ?? '') : ''))
+  const lookup = useTemplate(() => form.template || defaultTemplate.value, harness)
+  watch([lookup.state, () => form.template, profile.state], ([state, template]) => {
+    if (!resolvingDefault.value) return
+    if (template) resolvingDefault.value = false
+    else if (defaultTemplate.value && (state === 'inactive' || state === 'missing' || state === 'incompatible')) resolvingDefault.value = false
+    else if (defaultTemplate.value && state === 'active' && profile.state.value === 'active') {
+      form.template = defaultTemplate.value
+      resolvingDefault.value = false
+    }
+  })
+  const template = {
+    current: computed(() => (form.template ? lookup.template.value : null)),
+    state: computed(() => (form.template ? lookup.state.value : 'empty')),
+    resolvingDefault: computed(() => resolvingDefault.value && !!harness.value),
+    options: useTemplateOptions(harness),
+    disconnected: computed(() => lookup.disconnected.value || settings.disconnected.value),
+    pending: computed(() => lookup.pending.value || (resolvingDefault.value && settings.pending.value)),
+    refresh: () => Promise.all([lookup.refresh(), settings.refresh(), template.options.reload()]),
+  }
   /** Server-side validation problems by field; the API names the field, the dictionary explains it. */
   const fieldErrors = reactive<Partial<Record<Field, string>>>({})
   const error = shallowRef<unknown>(null),
@@ -107,6 +108,7 @@ export function useScheduleEditor() {
   let attempt: { key: string; body: string } | undefined
   const action = useAction()
   for (const field of FIELDS) watch(() => form[field], () => delete fieldErrors[field], { deep: true })
+  watch(() => form.profile, () => delete fieldErrors.template)
   /** Maps a 422 to its fields; returns false for any other error. */
   function applyProblem(cause: unknown, fields: readonly Field[] = FIELDS): boolean {
     if (!(cause instanceof ApiError) || cause.status !== 422) return false
@@ -116,7 +118,10 @@ export function useScheduleEditor() {
       if (!field) continue
       const specific = field === 'template' ? TEMPLATE_PROBLEMS[detail.code] : field === 'profile' ? PROFILE_PROBLEMS[detail.code] : undefined
       // The selection changed in Orpheus after the last check: show its current state too.
-      if (field === 'template') void lookup.refresh()
+      if (field === 'template') {
+        void template.refresh()
+        if (detail.code === 'incompatible_harness') void profileLookup.refresh()
+      }
       if (field === 'profile') void profileLookup.refresh()
       fieldErrors[field] = specific ? t(specific) : te(`validation.${field}`) ? t(`validation.${field}`) : t(`validation.${detail.code}`)
       matched = true

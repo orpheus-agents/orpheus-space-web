@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { profilePage, profile, profiles, settings, template, templatePage, services, schedule, occurrence, taskID, occurrenceID, timestamp } from '../src/test/fixtures'
+import { profilePage, profile, profiles, settings, template, templates, templatePage, services, schedule, occurrence, taskID, occurrenceID, timestamp } from '../src/test/fixtures'
 import { OccurrenceState, OccurrenceTrigger, Status } from '../src/api/generated'
 
 test('new schedule uses the signed-in email and handles an empty service catalog', async ({ page }) => {
@@ -377,7 +377,8 @@ test('catalog choices support descriptions, keyboard search and preserved offlin
     if (path.endsWith('/schedules/settings')) return route.fulfill({ json: settings() })
     if (path.endsWith('/templates')) {
       if (templatesOffline) return route.fulfill({ status: 503, json: { error: { code: 'core_unavailable' } } })
-      const items = [template(), template({ id: '44444444-4444-4444-8444-444444444444', name: 'reports:v2', description: 'Tools for reports', active: !retired })]
+      const { items } = templates()
+      items[1].active = !retired
       return route.fulfill({ json: templatePage(route.request().url(), items) })
     }
     if (path.endsWith('/profiles')) {
@@ -453,16 +454,20 @@ test('catalog choices support descriptions, keyboard search and preserved offlin
   await page.getByRole('button', { name: 'Sandbox template', exact: true }).click()
   await expect(page.getByRole('option', { name: /reports:v2/ })).toBeDisabled()
   await expect(page.getByRole('option', { name: /reports:v2/ })).toContainText('Inactive')
+  await expect(page.getByText('Choose an available profile first.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Profile', exact: true }).click()
+  await expect(page.getByRole('option', { name: /research/ })).toBeDisabled()
+  await page.screenshot({ path: 'test-results/catalog-form-mobile-dark.png', fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.getByRole('option', { name: /default/ }).click()
+  await page.getByRole('button', { name: 'Sandbox template', exact: true }).click()
+  await expect(page.getByRole('option', { name: /fixture/ })).toBeVisible()
   await page.getByRole('searchbox', { name: 'Search', exact: true }).press('ArrowDown')
   await expect(page.getByRole('option', { name: /fixture/ })).toBeFocused()
   await page.screenshot({ path: 'test-results/template-inactive-mobile-dark.png', fullPage: true })
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Sandbox template', exact: true })).toHaveText('fixture')
-  await page.getByRole('button', { name: 'Profile', exact: true }).click()
-  await expect(page.getByRole('option', { name: /research/ })).toBeDisabled()
-  await page.screenshot({ path: 'test-results/catalog-form-mobile-dark.png', fullPage: true })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  await page.keyboard.press('Escape')
   retired = false
   offline = true
   await page.reload()
