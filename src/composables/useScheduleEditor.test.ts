@@ -6,7 +6,7 @@ import { provideToasts } from './useToasts'
 import { useScheduleEditor } from './useScheduleEditor'
 import { useSettings } from './useSettings'
 import { profiles, profile, profilePage, settings, template, templatePage, templates, services, schedule } from '../test/fixtures'
-import { AuthSessionMode, SettingsBrowser_auth, type Profiles, type Templates, type AuthSession, type Services } from '../api/generated'
+import { AuthSessionMode, SettingsBrowser_auth, TemplateHarnesses, type Profiles, type Templates, type AuthSession, type Services } from '../api/generated'
 import { provideAuthSession } from './useAuth'
 import ScheduleForm from '../components/ScheduleForm.vue'
 let wrapper: ReturnType<typeof mount>
@@ -569,4 +569,18 @@ it('explains a mismatch discovered at save time and rechecks both references', a
   state.form.profile = 'research'
   await flushPromises()
   expect(state.fieldErrors.template).toBeUndefined()
+})
+
+it('replaces an offline save error when the same template turns out to be incompatible', async () => {
+  const catalogs: { profiles: Profiles; templates: Templates | null } = { profiles: profiles(), templates: null }
+  const { state } = await setup(true, null, services(), true, catalogs)
+  await state.save()
+  expect(state.fieldErrors.template).toContain('Could not check the template')
+  catalogs.templates = templates()
+  catalogs.templates.items[0].harnesses = [TemplateHarnesses.opencode]
+  await state.template.refresh()
+  await flushPromises()
+  expect(state.template.state.value).toBe('incompatible')
+  expect(wrapper.text()).toContain('This template does not support')
+  expect(wrapper.text()).not.toContain('Could not check the template')
 })

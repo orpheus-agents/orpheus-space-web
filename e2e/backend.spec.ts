@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import { services } from '../src/test/fixtures'
-import { ProfileHarness, type Profiles } from '../src/api/generated'
+import { ProfileHarness, type Profiles, type Templates } from '../src/api/generated'
 const saml = !!process.env.INTEGRATION_SAML
 test.describe.configure({ mode: 'serial' })
 
@@ -33,7 +33,13 @@ test('real catalogs, nginx and Space enforce catalog validation and allow offlin
   await expect(page.getByRole('option', { name: /research/ })).toBeVisible()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
+  const templatePage = page.waitForResponse(r => {
+    const url = new URL(r.url())
+    return url.pathname === '/api/v1/templates' && url.searchParams.get('harness') === ProfileHarness.opencode
+  })
   await page.keyboard.press('Enter')
+  const templates: Templates = await (await templatePage).json()
+  expect(templates.items.map(item => item.name)).toEqual(['reports:v2'])
   await expect(page.getByRole('button', { name: 'Profile', exact: true })).toHaveText('research')
   await expect(page.getByText('This template does not support the selected profile’s harness.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Sandbox template', exact: true }).click()

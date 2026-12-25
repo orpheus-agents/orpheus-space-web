@@ -101,6 +101,10 @@ After backend review/merge, pin its real commit before opening the frontend PR.
 
 ## Authentication and deployment
 
+This UI requires Orpheus v0.28.0 or later and Space v0.18.0 or later.
+Upgrade Orpheus first, then Space. Wait for all Space API replicas to serve
+the new template catalog before deploying the UI.
+
 The browser uses same-origin cookie credentials, never a built-in API key.
 Runtime `ORPHEUS_SPACE_UPSTREAM` selects the internal Space origin for nginx's
 `/api/`, `/auth/` and `/saml/` proxy. POST/PATCH/DELETE are forwarded and carry
@@ -115,7 +119,7 @@ The frontend contains only the Schedules section and needs no section feature fl
 Profile and template fields offer keyboard-accessible search, creation defaults
 and descriptions. [Template selection](docs/templates.md) uses server-side search,
 pagination and an exact check of the saved or default name. Saving requires an
-active template; pause and delete remain available while core is offline.
+active template compatible with the profile. Pause and delete remain available while core is offline.
 Unchanged selections are omitted from PATCH, and switching profiles keeps an explicit model override.
 The model placeholder shows the selected profile's model without saving it as an
 override. Schedule cards show stored names with optional description tooltips;

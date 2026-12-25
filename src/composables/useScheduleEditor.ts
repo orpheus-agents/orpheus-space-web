@@ -108,7 +108,9 @@ export function useScheduleEditor() {
   let attempt: { key: string; body: string } | undefined
   const action = useAction()
   for (const field of FIELDS) watch(() => form[field], () => delete fieldErrors[field], { deep: true })
-  watch(() => form.profile, () => delete fieldErrors.template)
+  // Exact lookups can recover or change while both selected names stay the same.
+  watch([() => form.profile, template.state], () => delete fieldErrors.template)
+  watch(profile.state, () => delete fieldErrors.profile)
   /** Maps a 422 to its fields; returns false for any other error. */
   function applyProblem(cause: unknown, fields: readonly Field[] = FIELDS): boolean {
     if (!(cause instanceof ApiError) || cause.status !== 422) return false
